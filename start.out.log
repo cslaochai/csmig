@@ -1,0 +1,42 @@
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+ :: Spring Boot ::                (v3.2.5)
+
+2026-11-28T12:02:09.350+08:00  INFO 37068 --- [mig-backend] [           main] com.mig.MigApplication                   : Starting MigApplication v1.0.0 using Java 21.0.3 with PID 37068 (E:\work_source\his_cslk\csmig\source\mig_backend\target\mig-backend.jar started by 10431 in E:\work_source\his_cslk\csmig\source\mig_backend)
+2026-11-28T12:02:09.388+08:00 DEBUG 37068 --- [mig-backend] [           main] com.mig.MigApplication                   : Running with Spring Boot v3.2.5, Spring v6.1.6
+2026-11-28T12:02:09.401+08:00  INFO 37068 --- [mig-backend] [           main] com.mig.MigApplication                   : The following 1 profile is active: "dev"
+2026-11-28T12:02:13.877+08:00  INFO 37068 --- [mig-backend] [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat initialized with port 8091 (http)
+2026-11-28T12:02:13.954+08:00  INFO 37068 --- [mig-backend] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-11-28T12:02:13.958+08:00  INFO 37068 --- [mig-backend] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/10.1.20]
+2026-11-28T12:02:14.079+08:00  INFO 37068 --- [mig-backend] [           main] o.a.c.c.C.[Tomcat].[localhost].[/mig]    : Initializing Spring embedded WebApplicationContext
+2026-11-28T12:02:14.080+08:00  INFO 37068 --- [mig-backend] [           main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 4466 ms
+ _ _   |_  _ _|_. ___ _ |    _ 
+| | |\/|_)(_| | |_\  |_)||_|_\ 
+     /               |         
+                        3.5.6 
+2026-11-28T12:02:16.483+08:00  INFO 37068 --- [mig-backend] [           main] c.m.auth.support.PasswordCipherService   : [登录加密] SM2 就绪，keyId=0d4ae8c779722e63，公钥=042e6a722e044cb2...
+2026-11-28T12:02:17.164+08:00  INFO 37068 --- [mig-backend] [           main] com.mig.service.GatewayForwardService    : [前置机] 启动，上游平台：http://localhost:8090/mss，报文国密：SM2签名+SM4加密（双段隔离）
+2026-11-28T12:02:17.293+08:00  INFO 37068 --- [mig-backend] [           main] o.s.b.a.w.s.WelcomePageHandlerMapping    : Adding welcome page: class path resource [static/index.html]
+2026-11-28T12:02:18.687+08:00  WARN 37068 --- [mig-backend] [           main] ConfigServletWebServerApplicationContext : Exception encountered during context initialization - cancelling refresh attempt: org.springframework.context.ApplicationContextException: Failed to start bean 'webServerStartStop'
+2026-11-28T12:02:18.720+08:00  INFO 37068 --- [mig-backend] [           main] .s.b.a.l.ConditionEvaluationReportLogger : 
+
+Error starting ApplicationContext. To display the condition evaluation report re-run your application with 'debug' enabled.
+2026-11-28T12:02:18.843+08:00 ERROR 37068 --- [mig-backend] [           main] o.s.b.d.LoggingFailureAnalysisReporter   : 
+
+***************************
+APPLICATION FAILED TO START
+***************************
+
+Description:
+
+Web server failed to start. Port 8091 was already in use.
+
+Action:
+
+Identify and stop the process that's listening on port 8091 or configure this application to listen on another port.
+
