@@ -10,8 +10,7 @@ mig:
     # 医保局平台：生产必须给真实局端地址；localhost 默认值只够本机联调
     base-url: ${MIG_UPSTREAM_URL:http://localhost:8090/mss}
   crypto:
-    # 院内段/局端段 SM4 会话密钥：不注入则国密报文加解密失败，医保链路不可用
-    sm4-key-his: ${MIG_SM4_KEY_HIS:}
+    # 局端段 SM4 会话密钥：不注入则国密报文加解密失败，医保链路不可用；院内段明文无密钥
     sm4-key-mss: ${MIG_SM4_KEY_MSS:}
   security:
     sm2:

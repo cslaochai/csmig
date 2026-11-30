@@ -1,0 +1,7 @@
+echo on 18090
+PATH /ping CT application/json
+BODY {"x":1}
+LEN 7
+PATH /gateway/2201 CT application/json;charset=UTF-8
+BODY {"version":"CSSSL-SEC-V1","keyEnc":"BAiUOmx7aGoCD+xLfhbqHLydgb1RO3JKCCvzSQ3elw4zrhkjvNzTjoLKb1GIjo27gk/2cRu+TSPyOInKU2V9BO34sjmRqrVU9Hs/TX5YiS4xGJs6/AwXf3WisjvpzkRmvlmwc0AJZQ8DmME/U2z5N6k=","keyAlg":"
+LEN 3622

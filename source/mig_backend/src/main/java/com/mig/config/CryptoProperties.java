@@ -8,25 +8,19 @@ import org.springframework.stereotype.Component;
 /**
  * 前置机报文安全配置（mig.crypto.*）。
  *
- * <p>前置机是院内/局端两条安全域的边界：
- * <ul>
- *   <li>sm4-key-his：HIS↔前置 方向 SM4 会话密钥（与 HIS 侧一致），院内密钥不出前置；</li>
- *   <li>sm4-key-mss：前置↔医保局 方向 SM4 会话密钥（与医保局端一致），局端密钥不进院内。</li>
- * </ul>
- * 签名：收 HIS 报文验 HIS 证书（csssl 签发）；发医保局用本端证书签名；回执回 HIS 用本端证书签名。
+ * <p>分段口径：HIS↔前置同属院内可信域，走内网明文 JSON，不做报文级国密；
+ * 前置↔医保局为跨机构段，由本配置控制 SM2 签名 + SM4 数字信封。局端密钥不进院内。
+ * 签名：发医保局用本端证书签名；回执验医保局证书链。
  */
 @Data
 @Component
 @ConfigurationProperties(prefix = "mig.crypto")
 public class CryptoProperties {
 
-    /** 国密开关：false=明文透传（开发期）；true=双向验签 + SM4 加密转发 */
+    /** 局端段国密开关：false=明文透传（开发期）；true=局端段验签 + SM4 加密转发 */
     private boolean enabled = false;
 
-    /** 院内段 SM4 会话密钥（32 位十六进制，与 HIS 一致） */
-    private String sm4KeyHis = "";
-
-    /** 局端段 SM4 会话密钥（32 位十六进制，与医保局端一致） */
+    /** 局端段 SM4 会话密钥（32 位十六进制，与医保局端一致；配了局端公钥时仅作兜底） */
     private String sm4KeyMss = "";
 
     /**

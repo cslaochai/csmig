@@ -1,42 +1,85 @@
 <template>
-  <div class="page-wrap">
-    <h2 class="page-title">接口监控</h2>
-    <el-row :gutter="16">
-      <el-col :span="6"><el-card><el-statistic title="今日总调用" :value="stats.total"/></el-card></el-col>
-      <el-col :span="6"><el-card><el-statistic title="成功率" :value="stats.successRate" suffix="%"/></el-card></el-col>
-      <el-col :span="6"><el-card><el-statistic title="失败" :value="stats.fail"/></el-card></el-col>
-      <el-col :span="6"><el-card><el-statistic title="平均耗时" :value="stats.avgCostMs" suffix="ms"/></el-card></el-col>
-    </el-row>
-    <el-card style="margin-top:16px">
-      <template #header>最近调用</template>
-      <el-table :data="stats.recent" :row-class-name="rowClass" size="small">
-        <el-table-column prop="id" label="ID" min-width="180" show-overflow-tooltip/>
-        <el-table-column prop="msgType" label="类型" width="120"/>
-        <el-table-column prop="tradeNo" label="交易号" width="200" show-overflow-tooltip/>
+  <div class="page">
+    <div class="stat-strip">
+      <div class="stat-cell">
+        <div class="stat-label">今日总调用</div>
+        <div class="stat-value">{{ stats.total }}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-label">成功率</div>
+        <div class="stat-value">{{ stats.successRate }}<small>%</small></div>
+      </div>
+      <div class="stat-cell" :class="{ 'is-danger': stats.fail > 0 }">
+        <div class="stat-label">失败</div>
+        <div class="stat-value">{{ stats.fail }}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-label">平均耗时</div>
+        <div class="stat-value">{{ stats.avgCostMs }}<small>ms</small></div>
+      </div>
+    </div>
+
+    <el-card class="table-card" shadow="never">
+      <div class="card-head" style="padding: 14px 16px 0">
+        <span class="card-head-title">最近调用</span>
+        <el-button link type="primary" size="small" @click="goLogs">查看全部流水</el-button>
+      </div>
+      <el-table :data="stats.recent" stripe>
+        <el-table-column label="类型" width="190">
+          <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
+        </el-table-column>
+        <el-table-column label="交易号" min-width="180" prop="tradeNo" show-overflow-tooltip/>
         <el-table-column label="结果" width="80">
-          <template #default="{row}">
-            <el-tag :type="row.success===1?'success':'danger'" size="small">{{ row.success===1?'成功':'失败' }}</el-tag>
+          <template #default="{ row }">
+            <el-tag :type="row.success === 1 ? 'success' : 'danger'" size="small">
+              {{ row.success === 1 ? '成功' : '失败' }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="costMs" label="耗时" width="90"/>
-        <el-table-column prop="errMsg" label="错误" show-overflow-tooltip/>
-        <el-table-column prop="createdAt" label="时间" width="160"/>
+        <el-table-column label="耗时" width="90" align="right">
+          <template #default="{ row }">{{ row.costMs }} ms</template>
+        </el-table-column>
+        <el-table-column label="报文" width="100">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click="openBody(row)">查看</el-button>
+          </template>
+        </el-table-column>
+        <el-table-column label="失败原因" min-width="200" prop="errMsg" show-overflow-tooltip/>
+        <el-table-column label="时间" width="160" prop="createdAt"/>
       </el-table>
     </el-card>
+
+    <BodyDrawer v-model="bodyVisible" :row="currentRow"/>
   </div>
 </template>
+
 <script setup>
-import { reactive, onMounted } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import request from '@/api/request'
-const stats = reactive({ total:0, success:0, fail:0, successRate:100, avgCostMs:0, recent:[] })
-const rowClass = ({row}) => row.success===0 ? 'fail-row' : ''
+import { msgTypeName } from '@/lib/msgTypes'
+import BodyDrawer from '@/components/BodyDrawer.vue'
+
+const router = useRouter()
+const stats = reactive({ total: 0, success: 0, fail: 0, successRate: 100, avgCostMs: 0, recent: [] })
+const bodyVisible = ref(false)
+const currentRow = ref({})
+
+function openBody(row) {
+  currentRow.value = row
+  bodyVisible.value = true
+}
+
+function goLogs() {
+  router.push('/logs')
+}
+
 onMounted(async () => {
-  const res = await request.get('/admin/stats/today')
-  Object.assign(stats, res.data)
+  try {
+    const res = await request.get('/admin/stats/today')
+    Object.assign(stats, res.data)
+  } catch (e) {
+    /* 错误已由拦截器统一提示 */
+  }
 })
 </script>
-<style>
-.page-title { margin:0 0 16px; font-size:18px; color:#134B77; font-weight:600; position:relative; padding-left:10px; }
-.page-title::before { content:''; position:absolute; left:0; top:50%; transform:translateY(-50%); width:4px; height:16px; border-radius:2px; background:linear-gradient(180deg,#1269B5,#0E9488); }
-:deep(.fail-row) td { background: #fef0f0 !important; }
-</style>

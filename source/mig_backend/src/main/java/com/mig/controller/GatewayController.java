@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.*;
  *
  * <p>路径与 csmis 对齐：/gateway/{msgType} 透传；/insure/person/query 参保查询透传；
  * /gateway/dayBill 日对账为 GET 无体明文（双侧不进信封）。
- * 国密校验统一在 {@code GatewayForwardService} 完成（院内段验签解密 → 局端段加签加密）。
+ * 报文处理统一在 {@code GatewayForwardService}：院内明文上送，局端段加签加密转发，回执验签解密后明文回 HIS。
  */
 @RestController
 public class GatewayController {

@@ -19,7 +19,7 @@ public class AuditLog {
     private String username;
     /** 操作：LOGIN/LOGOUT/RESEND/DICT_CREATE/DICT_DELETE/RECON_EXPORT */
     private String action;
-    /** 操作对象（日志ID、目录ID等） */
+    /** 操作对象（业务标识：交易号/目录编码/规则类型等，不暴露内部主键） */
     private String target;
     /** 操作详情 */
     private String detail;

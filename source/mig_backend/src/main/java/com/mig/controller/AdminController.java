@@ -34,6 +34,7 @@ import com.mig.vo.AlertsSummaryVO;
 import com.mig.vo.AuditLogListVO;
 import com.mig.vo.BatchResendResultVO;
 import com.mig.vo.CryptoStatusVO;
+import com.mig.vo.CryptoCertVO;
 import com.mig.vo.DailySummaryVO;
 import com.mig.vo.DictCacheVO;
 import com.mig.vo.DictDownloadResultVO;
@@ -63,6 +64,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 前置机管理后台接口：监控统计、流水查询、手动重发、配置查看、对账导出。
@@ -75,6 +77,17 @@ import java.util.Map;
 public class AdminController {
 
     private static final int RECENT_LIMIT = 10;
+
+    /**
+     * 资金类交易：正式结算 / 退费 / 撤销 / 冲正。结果未知时不能在前置机直接重发原报文——
+     * 须先在 HIS 结算台账查原单状态，已入账先走冲正/撤销，确认未入账才可重新结算。
+     */
+    private static final Set<String> SENSITIVE_RESEND_TYPES = Set.of(
+            "2301", "2207", "2102", "2304", "2208", "2103", "2305");
+
+    private static final String SENSITIVE_RESEND_MSG =
+            "资金类交易（结算/退费/撤销/冲正）不允许在前置机直接重发：请先在 HIS 结算台账核查原单状态，"
+            + "确认未入账后再重发；已入账须先冲正/撤销后重新结算";
 
     private final GatewayLogMapper logMapper;
     private final DictCacheMapper dictMapper;
@@ -125,6 +138,11 @@ public class AdminController {
         return Result.success(pageOfVO(logMapper.selectPage(toPage(query), q), AdminController::toLogVO));
     }
 
+    /** 是否为禁止前置机直接重发的资金类交易 */
+    private boolean isSensitiveResend(String msgType) {
+        return msgType != null && SENSITIVE_RESEND_TYPES.contains(msgType);
+    }
+
     // ---------- ③ 手动重发（补偿超时/结果未知交易） ----------
 
     @PostMapping("/logs/{id}/resend")
@@ -133,9 +151,14 @@ public class AdminController {
         if (row == null) {
             return Result.error(404, "日志不存在");
         }
+        if (isSensitiveResend(row.getMsgType())) {
+            auditService.record(request, "RESEND_BLOCKED", row.getTradeNo(),
+                    "拦截资金类重发 " + row.getMsgType() + "/" + row.getTradeNo());
+            return Result.error(409, SENSITIVE_RESEND_MSG);
+        }
         log.info("[前置机手动重发] logId={} msgType={} tradeNo={}", id, row.getMsgType(), row.getTradeNo());
         String response = forwardService.forward(row.getMsgType(), row.getRequestBody());
-        auditService.record(request, "RESEND", "log-" + id,
+        auditService.record(request, "RESEND", row.getTradeNo(),
                 "重发交易 " + row.getMsgType() + "/" + row.getTradeNo());
         return Result.success("已重发", response);
     }
@@ -159,6 +182,13 @@ public class AdminController {
             }
             item.setMsgType(row.getMsgType());
             item.setTradeNo(row.getTradeNo());
+            if (isSensitiveResend(row.getMsgType())) {
+                item.setOk(false);
+                item.setMsg(SENSITIVE_RESEND_MSG);
+                fail++;
+                results.add(item);
+                continue;
+            }
             try {
                 forwardService.forward(row.getMsgType(), row.getRequestBody());
                 item.setOk(true);
@@ -170,7 +200,7 @@ public class AdminController {
             }
             results.add(item);
         }
-        auditService.record(request, "RESEND", "batch:" + dto.getIds().size(),
+        auditService.record(request, "RESEND", "批量重发 " + dto.getIds().size() + " 笔",
                 "批量重发 " + ok + " 成功 / " + fail + " 失败");
         BatchResendResultVO vo = new BatchResendResultVO();
         vo.setOk(ok);
@@ -187,6 +217,9 @@ public class AdminController {
         vo.setUpstreamUrl(upstreamProps.getBaseUrl());
         vo.setConnectTimeoutMs(upstreamProps.getConnectTimeoutMs());
         vo.setReadTimeoutMs(upstreamProps.getReadTimeoutMs());
+        vo.setCryptoEnabled(cryptoProperties.isEnabled());
+        vo.setCryptoMode(cryptoProperties.isEnabled() ? "生产模式（SM2 签名 + SM4 数字信封）" : "开发模式（明文透传）");
+        vo.setClockSkewSeconds(cryptoProperties.getClockSkewSeconds());
         return Result.success(vo);
     }
 
@@ -206,10 +239,9 @@ public class AdminController {
         }
         List<GatewayLog> list = logMapper.selectList(q.orderByAsc(GatewayLog::getId));
         StringBuilder sb = new StringBuilder();
-        sb.append("ID,报文类型,交易号,成功,耗时(ms),错误信息,时间\n");
+        sb.append("报文类型,交易号,成功,耗时(ms),错误信息,时间\n");
         for (GatewayLog l : list) {
-            sb.append(l.getId()).append(',')
-              .append(l.getMsgType()).append(',')
+            sb.append(l.getMsgType()).append(',')
               .append(escapeCsv(l.getTradeNo())).append(',')
               .append(l.getSuccess() == 1 ? "成功" : "失败").append(',')
               .append(l.getCostMs() == null ? "" : l.getCostMs()).append(',')
@@ -313,6 +345,22 @@ public class AdminController {
         return Result.success(vo);
     }
 
+    // ---------- ⑧b 密钥与证书台账：真实读取 PEM，展示主体/序列号/有效期 ----------
+
+    @GetMapping("/crypto/certs")
+    public Result<java.util.List<CryptoCertVO>> cryptoCerts() {
+        java.util.List<CryptoCertVO> list = new ArrayList<>();
+        list.add(com.mig.support.CertInspector.inspect(cryptoProperties.getCertChain(),
+                "院方签名证书（csmig）", "前置→医保局报文 SM2 签名（私钥不出本机）"));
+        list.add(com.mig.support.CertInspector.publicKey(cryptoProperties.getMssPublicKey(),
+                "医保局公钥（csmis）", "加密一次一密 SM4 会话密钥（数字信封 keyEnc）"));
+        list.add(com.mig.support.CertInspector.inspect(cryptoProperties.getSubCa(),
+                "CSSSL 子 CA", "签发院方证书的中间 CA"));
+        list.add(com.mig.support.CertInspector.inspect(cryptoProperties.getRootCa(),
+                "CSSSL 根 CA", "证书信任链锚点"));
+        return Result.success(list);
+    }
+
     // ---------- ⑨ 医保目录缓存管理（开发期本地维护，生产期由医保局目录下载同步） ----------
 
     @GetMapping("/dict/page")
@@ -350,7 +398,7 @@ public class AdminController {
         dict.setMediName(dto.getMediName());
         dict.setMatchStatus(dto.getMatchStatus());
         dictMapper.insert(dict);
-        auditService.record(request, "DICT_CREATE", "dict-" + dict.getId(),
+        auditService.record(request, "DICT_CREATE", dict.getDictType() + "/" + dict.getHisCode(),
                 "新增目录缓存 " + dict.getDictType() + "/" + dict.getHisCode() + " " + dict.getHisName());
         return Result.success("新增成功", null);
     }
@@ -371,7 +419,7 @@ public class AdminController {
             row.setMatchStatus(dto.getMatchStatus());
         }
         dictMapper.updateById(row);
-        auditService.record(request, "DICT_UPDATE", "dict-" + id,
+        auditService.record(request, "DICT_UPDATE", row.getDictType() + "/" + row.getHisCode(),
                 "修改目录缓存 " + row.getDictType() + "/" + row.getHisCode() + " " + row.getHisName());
         return Result.success("修改成功", null);
     }
@@ -380,8 +428,9 @@ public class AdminController {
     public Result<Void> dictDelete(@PathVariable Long id, HttpServletRequest request) {
         DictCache row = dictMapper.selectById(id);
         dictMapper.deleteById(id);
-        auditService.record(request, "DICT_DELETE", "dict-" + id,
-                row == null ? "删除目录缓存 #" + id : "删除目录缓存 " + row.getDictType() + "/" + row.getHisCode() + " " + row.getHisName());
+        auditService.record(request, "DICT_DELETE",
+                row == null ? "未知目录" : row.getDictType() + "/" + row.getHisCode(),
+                row == null ? "删除目录缓存（记录不存在）" : "删除目录缓存 " + row.getDictType() + "/" + row.getHisCode() + " " + row.getHisName());
         return Result.success("删除成功", null);
     }
 
@@ -402,7 +451,7 @@ public class AdminController {
         rule.setEnabled(dto.getEnabled());
         rule.setRemark(dto.getRemark());
         alertRuleMapper.insert(rule);
-        auditService.record(request, "ALERT_RULE", "rule-" + rule.getId(),
+        auditService.record(request, "ALERT_RULE", rule.getRuleType(),
                 "新增告警规则 " + rule.getRuleType() + " 阈值" + rule.getThreshold());
         return Result.success("新增成功", null);
     }
@@ -418,7 +467,7 @@ public class AdminController {
         row.setEnabled(dto.getEnabled());
         row.setRemark(dto.getRemark());
         alertRuleMapper.updateById(row);
-        auditService.record(request, "ALERT_RULE", "rule-" + id, "修改告警规则 " + row.getRuleType());
+        auditService.record(request, "ALERT_RULE", row.getRuleType(), "修改告警规则 " + row.getRuleType());
         return Result.success("修改成功", null);
     }
 
@@ -426,8 +475,9 @@ public class AdminController {
     public Result<Void> alertRuleDelete(@PathVariable Long id, HttpServletRequest request) {
         AlertRule row = alertRuleMapper.selectById(id);
         alertRuleMapper.deleteById(id);
-        auditService.record(request, "ALERT_RULE", "rule-" + id,
-                row == null ? "删除告警规则 #" + id : "删除告警规则 " + row.getRuleType());
+        auditService.record(request, "ALERT_RULE",
+                row == null ? "未知规则" : row.getRuleType(),
+                row == null ? "删除告警规则（记录不存在）" : "删除告警规则 " + row.getRuleType());
         return Result.success("删除成功", null);
     }
 

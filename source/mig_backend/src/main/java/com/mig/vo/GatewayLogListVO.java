@@ -41,14 +41,24 @@ public class GatewayLogListVO implements Serializable {
     private Integer costMs;
 
     /**
-     * 请求报文原文
+     * 请求报文（业务明文；HIS 上送密文信封时已解封）
      */
     private String requestBody;
 
     /**
-     * 响应报文原文
+     * HIS 原始请求（仅密文信封留档，明文上送为空）
+     */
+    private String requestRaw;
+
+    /**
+     * 响应报文（业务明文；医保局回执密文信封时已解封）
      */
     private String responseBody;
+
+    /**
+     * 医保局原始回执（仅密文信封留档，明文回执为空）
+     */
+    private String responseRaw;
 
     /**
      * 失败错误信息

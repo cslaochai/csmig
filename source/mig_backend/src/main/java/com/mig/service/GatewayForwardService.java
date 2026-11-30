@@ -15,11 +15,14 @@ import org.springframework.web.client.RestClientException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 前置机核心转发：收 HIS 安全信封 → 验签解密（院内段）→ 业务报文 → 加签加密（局端段）→ 转发医保局 →
- * 回执验签解密 → 加签加密（院内段）→ 返回 HIS。
+ * 前置机核心转发：HIS 院内明文上送 → 局端段加签加密 → 转发医保局 → 回执局端段验签解密 → 明文返回 HIS。
  *
- * <p>crypto.enabled=true 时启用国密双段（HIS↔前置、前置↔医保局 各一把 SM4 密钥，隔离内外）；
- * false（开发期）保持原样透传。日志落原始信封（密文）与解密后 tradeNo，便于排障又不在库中留存明文报文。
+ * <p>分段口径（对齐真实医院部署）：HIS↔前置同属院内可信域，正常走内网明文 JSON；
+ * 前置↔医保局为跨机构段，crypto.enabled=true 时走 SM2 签名 + SM4 数字信封，false（开发期）明文透传。
+ *
+ * <p>日志口径：{@code request_body}/{@code response_body} 一律落业务明文，供页面直接排障；
+ * 若上送或回执本身是密文信封，原文另存 {@code request_raw}/{@code response_raw}，页面按需展开。
+ * 历史上（旧版本）落过密文的记录仍原样保留，页面会标注「密文」。
  */
 @Slf4j
 public class GatewayForwardService {
@@ -32,80 +35,74 @@ public class GatewayForwardService {
     private final GatewayLogMapper logMapper;
     private final CryptoProperties cryptoProps;
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private volatile SecMessageCrypto hisSide;
+    /** 前置→局端方向：局端公钥 + 本端签名私钥 */
     private volatile SecMessageCrypto mssSide;
+    /** HIS→前置方向：只持本端私钥，用于解开 HIS 上送的信封（没有则退回原样透传） */
+    private volatile SecMessageCrypto inboundSide;
 
     public GatewayForwardService(RestClient upstream, GatewayLogMapper logMapper,
                                  GatewayConfig.UpstreamProps props, CryptoProperties cryptoProps) {
         this.upstream = upstream;
         this.logMapper = logMapper;
         this.cryptoProps = cryptoProps;
-        log.info("[前置机] 启动，上游平台：{}，报文国密：{}",
-                props.getBaseUrl(), cryptoProps.isEnabled() ? "SM2签名+SM4加密（双段隔离）" : "明文透传（开发期）");
+        log.info("[前置机] 启动，上游平台：{}，局端段国密：{}",
+                props.getBaseUrl(), cryptoProps.isEnabled() ? "SM2签名+SM4加密（数字信封）" : "明文透传（开发期）");
     }
 
-    /** 收 HIS 安全信封 → 转发 → 回 HIS 安全信封 */
+    /** 院内上送 → 局端段封装转发 → 回执解密后明文回 HIS */
     public String forward(String msgType, String body) {
-        String rawIn = body == null ? "" : body;
-        String tradeNo = null;
+        String inbound = body == null ? "" : body;
+        String plainRequest = unwrapInbound(inbound);
+        String requestForLog = plainRequest != null ? plainRequest : inbound;
+        String requestRawForLog = plainRequest != null ? inbound : null;
+
+        String tradeNo = extractTradeNo(requestForLog);
         long start = System.currentTimeMillis();
-        String response = null;
-        int success = 0;
+        String upstreamRaw = null;
+        String bizReceipt = null;
         String errMsg = null;
-        String bizOut = null;
+        int success = 0;
+
         try {
-            String business;
             if (cryptoProps.isEnabled() && !MSG_DAY_BILL.equals(msgType)) {
-                // 1. HIS 方向：验签 + 解密
-                business = hisSide().unpackEnvelope(rawIn);
-                tradeNo = extractTradeNo(business);
-                // 2. 转发上游（医保局方向：加签 + 加密）
-                String outbound = mssSide().buildEnvelope(business);
-                response = upstream.post()
-                        .uri(upstreamPath(msgType))
-                        .contentType(JSON_UTF8)
-                        .accept(MediaType.APPLICATION_JSON)
-                        .body(outbound)
-                        .retrieve()
-                        .body(String.class);
-                // 3. 回执：医保局方向验签解密 → 业务回执
-                String bizReceipt = mssSide().unpackEnvelope(response);
-                success = isSuccess(bizReceipt) ? 1 : 0;
-                if (success == 0) {
-                    errMsg = extractErrMsg(bizReceipt);
+                if (plainRequest == null && isEnvelope(inbound)) {
+                    // 院内上送已是信封但本端解不开：直接透传，避免再包一层变成双层信封
+                    log.warn("[前置机] 来文为密文信封且无法解封，按原样透传 msgType={}", msgType);
+                    upstreamRaw = postUtf8(upstreamPath(msgType), inbound);
+                    bizReceipt = unwrapOutbound(upstreamRaw);
+                } else {
+                    // 局端段：加签加密上送，回执验签解密
+                    String outbound = mssSide().buildEnvelope(requestForLog);
+                    upstreamRaw = postUtf8(upstreamPath(msgType), outbound);
+                    // 局端正常会回信封；校验失败/参数错误时回的是明文 JSON，这里按「是信封才解」处理
+                    bizReceipt = unwrapOutbound(upstreamRaw);
                 }
-                // 4. 回 HIS：加签 + 加密（院内段密钥）
-                bizOut = hisSide().buildEnvelope(bizReceipt);
             } else {
-                // 开发期透传 / dayBill GET 无业务体（对账走专线，生产加 TLS）
-                response = upstream.post()
-                        .uri(upstreamPath(msgType))
-                        .contentType(JSON_UTF8)
-                        .accept(MediaType.APPLICATION_JSON)
-                        .body(rawIn)
-                        .retrieve()
-                        .body(String.class);
-                tradeNo = extractTradeNo(rawIn);
-                success = isSuccess(response) ? 1 : 0;
-                if (success == 0) {
-                    errMsg = extractErrMsg(response);
-                }
-                bizOut = response;
+                // 开发期明文透传 / dayBill GET 无业务体（对账走专线，生产加 TLS）
+                upstreamRaw = postUtf8(upstreamPath(msgType), requestForLog);
+                bizReceipt = upstreamRaw;
             }
-            return bizOut;
+            success = isSuccess(bizReceipt) ? 1 : 0;
+            if (success == 0) {
+                errMsg = extractErrMsg(bizReceipt);
+            }
+            return bizReceipt;
         } catch (RestClientException e) {
             errMsg = "上游平台连接失败：" + e.getMessage();
             log.error("[前置机] 转发失败 msgType={} tradeNo={} err={}", msgType, tradeNo, e.getMessage());
-            bizOut = errorEnvelopeOrPlain("{\"code\":500,\"message\":\"" + escape(errMsg) + "\",\"data\":null}");
+            bizReceipt = plainError(errMsg);
+            return bizReceipt;
         } catch (Exception e) {
-            errMsg = "报文安全处理失败：" + e.getMessage();
+            errMsg = "局端报文安全处理失败：" + e.getMessage();
             log.error("[前置机] 转发异常 msgType={} tradeNo={} err={}", msgType, tradeNo, e.getMessage());
-            bizOut = errorEnvelopeOrPlain("{\"code\":500,\"message\":\"" + escape(errMsg) + "\",\"data\":null}");
+            bizReceipt = plainError(errMsg);
+            return bizReceipt;
         } finally {
             int costMs = (int) (System.currentTimeMillis() - start);
-            saveLog(msgType, tradeNo, success, costMs, rawIn, response, errMsg);
+            String responseRaw = upstreamRaw != null && !upstreamRaw.equals(bizReceipt) ? upstreamRaw : null;
+            saveLog(msgType, tradeNo, success, costMs, requestForLog, bizReceipt, errMsg,
+                    requestRawForLog, responseRaw);
         }
-        return bizOut;
     }
 
     /**
@@ -119,12 +116,8 @@ public class GatewayForwardService {
         int success = 0;
         String errMsg = null;
         try {
-            response = upstream.get()
-                    .uri(uriBuilder -> uriBuilder.path("/gateway/dayBill")
-                            .queryParam("billDate", billDate).build())
-                    .accept(MediaType.APPLICATION_JSON)
-                    .retrieve()
-                    .body(String.class);
+            response = getUtf8(uriBuilder -> uriBuilder.path("/gateway/dayBill")
+                    .queryParam("billDate", billDate).build());
             success = isSuccess(response) ? 1 : 0;
             if (success == 0) {
                 errMsg = extractErrMsg(response);
@@ -133,9 +126,10 @@ public class GatewayForwardService {
         } catch (RestClientException e) {
             errMsg = "上游平台连接失败：" + e.getMessage();
             log.error("[前置机] 日对账转发失败 billDate={} err={}", billDate, e.getMessage());
-            return "{\"code\":500,\"message\":\"" + escape(errMsg) + "\",\"data\":null}";
+            return plainError(errMsg);
         } finally {
-            saveLog(MSG_DAY_BILL, "-", success, (int) (System.currentTimeMillis() - start), "-", response, errMsg);
+            saveLog(MSG_DAY_BILL, "-", success, (int) (System.currentTimeMillis() - start),
+                    "-", response == null ? plainError(errMsg) : response, errMsg, null, null);
         }
     }
 
@@ -147,29 +141,76 @@ public class GatewayForwardService {
         return "/gateway/" + msgType;
     }
 
-    /** 失败回执：国密开启时同样封装成安全信封返回（HIS 侧解包拿原因） */
-    private String errorEnvelopeOrPlain(String errorJson) {
-        if (cryptoProps.isEnabled()) {
-            try {
-                return hisSide().buildEnvelope(errorJson);
-            } catch (Exception e) {
-                log.warn("[前置机] 失败回执封装异常，回明文：{}", e.getMessage());
-            }
-        }
-        return errorJson;
+    /** 失败回执：明文返回结构化 JSON，不封安全信封 */
+    private String plainError(String errMsg) {
+        return "{\"code\":500,\"message\":\"" + escape(errMsg) + "\",\"data\":null}";
     }
 
-    private SecMessageCrypto hisSide() {
-        if (hisSide == null) {
-            synchronized (this) {
-                if (hisSide == null) {
-                    // 院内段：HIS 与前置各持一把预共享 SM4 密钥（院内密钥不出前置）
-                    hisSide = new SecMessageCrypto(cryptoProps, cryptoProps.getSm4KeyHis(), null);
-                    log.info("[前置机] 院内段安全通道就绪（HIS↔前置，预共享 SM4 + SM2 签名）");
-                }
-            }
+    /**
+     * 读上游响应统一按 UTF-8 解码。
+     *
+     * <p>RestClient 的 String 转换在对方响应头未声明 charset 时会落到 ISO-8859-1，
+     * 中文回执（失败原因、患者姓名）会整段变成乱码——这也是之前「报文不对」的一部分。
+     */
+    private String postUtf8(String path, String body) {
+        log.debug("[前置机] → {} 请求体前200：{}", path,
+                body == null ? "null" : (body.length() > 200 ? body.substring(0, 200) : body));
+        // 用字节体而不是 String：String 交给 RestClient 时可能被 Jackson 二次序列化成带引号的 JSON 字符串，
+        // 局端 readTree 出来是 TextNode，就会报「不支持的报文安全版本：」这种看似版本错的怪错。
+        byte[] payload = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = upstream.post()
+                .uri(path)
+                .contentType(JSON_UTF8)
+                .accept(MediaType.APPLICATION_JSON)
+                .body(payload)
+                .retrieve()
+                .body(byte[].class);
+        return decode(bytes);
+    }
+
+    private String getUtf8(java.util.function.Function<org.springframework.web.util.UriBuilder, java.net.URI> uri) {
+        byte[] bytes = upstream.get()
+                .uri(uri)
+                .accept(MediaType.APPLICATION_JSON)
+                .retrieve()
+                .body(byte[].class);
+        return decode(bytes);
+    }
+
+    private String decode(byte[] bytes) {
+        return bytes == null ? null : new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    /** 是否为 CSSSL 安全信封（只看版本字段，不解析业务） */
+    private boolean isEnvelope(String body) {
+        if (body == null || !body.contains(SecMessageCrypto.VERSION)) return false;
+        try {
+            return SecMessageCrypto.VERSION.equals(objectMapper.readTree(body).path("version").asText(null));
+        } catch (Exception e) {
+            return false;
         }
-        return hisSide;
+    }
+
+    /** 尝试解 HIS 段信封：解不开返回 null（调用方按原文处理） */
+    private String unwrapInbound(String body) {
+        if (!isEnvelope(body)) return null;
+        try {
+            return inboundSide().unpackEnvelope(body);
+        } catch (Exception e) {
+            log.warn("[前置机] HIS 段信封解封失败，按密文原文留档：{}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** 尝试解局端回执：不是信封就原样返回 */
+    private String unwrapOutbound(String body) {
+        if (!isEnvelope(body)) return body;
+        try {
+            return mssSide().unpackEnvelope(body);
+        } catch (Exception e) {
+            log.warn("[前置机] 局端回执解封失败，按密文原文留档：{}", e.getMessage());
+            return body;
+        }
     }
 
     private SecMessageCrypto mssSide() {
@@ -186,6 +227,17 @@ public class GatewayForwardService {
             }
         }
         return mssSide;
+    }
+
+    private SecMessageCrypto inboundSide() {
+        if (inboundSide == null) {
+            synchronized (this) {
+                if (inboundSide == null) {
+                    inboundSide = new SecMessageCrypto(cryptoProps, null, null);
+                }
+            }
+        }
+        return inboundSide;
     }
 
     /** 从业务报文里粗提 tradeNo（用于日志关联，失败不阻断） */
@@ -229,16 +281,19 @@ public class GatewayForwardService {
     }
 
     private void saveLog(String msgType, String tradeNo, int success, int costMs,
-                         String requestBody, String responseBody, String errMsg) {
+                         String requestBody, String responseBody, String errMsg,
+                         String requestRaw, String responseRaw) {
         try {
             GatewayLog row = new GatewayLog();
             row.setMsgType(truncate(msgType, 32));
             row.setTradeNo(tradeNo == null || tradeNo.isEmpty() ? "-" : truncate(tradeNo, 64));
             row.setSuccess(success);
             row.setCostMs(costMs);
-            // 国密开启时正文为安全信封（密文），不落明文业务报文；截断防爆库
+            // 业务明文优先落库；密文原文单独留档，页面不默认展示
             row.setRequestBody(truncate(requestBody, 16384));
+            row.setRequestRaw(truncate(requestRaw, 16384));
             row.setResponseBody(truncate(responseBody, 16384));
+            row.setResponseRaw(truncate(responseRaw, 16384));
             row.setErrMsg(errMsg);
             logMapper.insert(row);
         } catch (Exception e) {

@@ -107,18 +107,16 @@ import {
   Calendar,
   DataLine,
   Expand,
-  Files,
   Fold,
   HomeFilled,
   Key,
   List,
   Memo,
   Odometer,
-  RefreshLeft,
   Setting,
   SwitchButton,
   Tickets,
-  User,
+  WarningFilled,
 } from '@element-plus/icons-vue'
 import { logout as apiLogout } from '@/api/system'
 import MedSettleMark from '@/components/MedSettleMark.vue'
@@ -126,7 +124,8 @@ import MedSettleMark from '@/components/MedSettleMark.vue'
 const route = useRoute()
 const router = useRouter()
 
-// 一级菜单按业务域分组；结构与国内 HIS/医保前置机管理后台一致（监控/交易/对账/字典/系统）
+// 一级菜单按业务域分组：监控 / 交易 / 对账 / 系统。
+// 参保人核验、医保目录对照属于 HIS 业务侧，不放在前置机；前置机只管转发链路与审计。
 const menuGroups = [
   {
     title: '运行监控',
@@ -142,7 +141,7 @@ const menuGroups = [
     icon: List,
     children: [
       { path: '/logs', title: '交易流水', icon: List },
-      { path: '/compensation', title: '失败补偿', icon: RefreshLeft },
+      { path: '/compensation', title: '失败核查', icon: WarningFilled },
     ],
   },
   {
@@ -154,18 +153,10 @@ const menuGroups = [
     ],
   },
   {
-    title: '字典目录',
-    icon: Files,
-    children: [
-      { path: '/dict', title: '医保目录缓存', icon: Files },
-      { path: '/person', title: '参保人信息', icon: User },
-    ],
-  },
-  {
     title: '系统管理',
     icon: Setting,
     children: [
-      { path: '/config', title: '基础配置', icon: Setting },
+      { path: '/config', title: '运行参数', icon: Setting },
       { path: '/cert', title: '密钥与证书', icon: Key },
       { path: '/audit', title: '操作日志', icon: Memo },
     ],

@@ -1,35 +1,58 @@
 <template>
-  <div class="page-wrap">
-    <h2 class="page-title">实时交易看板</h2>
-    <el-row :gutter="16">
-      <el-col :span="6"><el-card><el-statistic title="今日总调用" :value="stats.total"/></el-card></el-col>
-      <el-col :span="6"><el-card><el-statistic title="成功率" :value="stats.successRate" suffix="%"/></el-card></el-col>
-      <el-col :span="6"><el-card><el-statistic title="失败" :value="stats.fail"/></el-card></el-col>
-      <el-col :span="6"><el-card><el-statistic title="平均耗时" :value="stats.avgCostMs" suffix="ms"/></el-card></el-col>
-    </el-row>
-    <el-card style="margin-top:16px">
-      <template #header>今日按报文类型分布（2201挂号 / 2301门诊结算 / 2304退费 / dayBill日对账等）</template>
-      <div ref="chartRef" style="height:360px"></div>
+  <div class="page">
+    <div class="stat-strip">
+      <div class="stat-cell">
+        <div class="stat-label">今日总调用</div>
+        <div class="stat-value">{{ stats.total }}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-label">成功率</div>
+        <div class="stat-value">{{ stats.successRate }}<small>%</small></div>
+      </div>
+      <div class="stat-cell" :class="{ 'is-danger': stats.fail > 0 }">
+        <div class="stat-label">失败</div>
+        <div class="stat-value">{{ stats.fail }}</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-label">平均耗时</div>
+        <div class="stat-value">{{ stats.avgCostMs }}<small>ms</small></div>
+      </div>
+    </div>
+
+    <el-card shadow="never">
+      <div class="card-head">
+        <span class="card-head-title">今日按报文类型分布</span>
+        <span class="card-note" style="padding: 0">2201 挂号 / 2301 门诊结算 / 2304 退费 / dayBill 日对账</span>
+      </div>
+      <div ref="chartRef" style="height: 320px"></div>
     </el-card>
-    <el-card style="margin-top:16px">
-      <template #header>最新失败交易</template>
-      <el-table :data="stats.recent" size="small" empty-text="今日无失败交易">
-        <el-table-column prop="id" label="ID" min-width="180" show-overflow-tooltip/>
-        <el-table-column prop="msgType" label="类型" width="120"/>
-        <el-table-column prop="tradeNo" label="交易号" width="200" show-overflow-tooltip/>
+
+    <el-card class="table-card" shadow="never">
+      <div class="card-head" style="padding: 14px 16px 0">
+        <span class="card-head-title">最新失败交易</span>
+        <el-button link type="primary" size="small" @click="$router.push('/compensation')">去失败核查</el-button>
+      </div>
+      <el-table :data="stats.recent" stripe empty-text="今日暂无失败交易">
+        <el-table-column label="类型" width="190">
+          <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
+        </el-table-column>
+        <el-table-column label="交易号" min-width="180" prop="tradeNo" show-overflow-tooltip/>
         <el-table-column label="结果" width="80">
-          <template #default="{row}">
-            <el-tag :type="row.success===1?'success':'danger'" size="small">{{ row.success===1?'成功':'失败' }}</el-tag>
+          <template #default="{ row }">
+            <el-tag :type="row.success === 1 ? 'success' : 'danger'" size="small">
+              {{ row.success === 1 ? '成功' : '失败' }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="errMsg" label="错误" show-overflow-tooltip/>
-        <el-table-column prop="createdAt" label="时间" width="160"/>
+        <el-table-column label="失败原因" min-width="220" prop="errMsg" show-overflow-tooltip/>
+        <el-table-column label="时间" width="160" prop="createdAt"/>
       </el-table>
     </el-card>
   </div>
 </template>
+
 <script setup>
-import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { reactive, ref, onMounted, onBeforeUnmount } from 'vue'
 import request from '@/api/request'
 import * as echarts from 'echarts'
 import { msgTypeName } from '@/lib/msgTypes'
@@ -43,27 +66,56 @@ function renderChart(byType) {
   if (!chart) chart = echarts.init(chartRef.value)
   const rows = [...byType].sort((a, b) => String(a.msgType).localeCompare(String(b.msgType)))
   chart.setOption({
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['总调用', '成功'] },
-    grid: { left: 40, right: 20, top: 40, bottom: 30 },
-    xAxis: { type: 'category', data: rows.map(r => msgTypeName(r.msgType)), name: '报文类型' },
-    yAxis: { type: 'value', minInterval: 1 },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (ps) => {
+        const r = rows[ps[0].dataIndex]
+        return `${msgTypeName(r.msgType)}<br/>${ps.map(p => `${p.marker}${p.seriesName}：${p.value}`).join('<br/>')}`
+      }
+    },
+    legend: { top: 0, itemWidth: 12, itemHeight: 8 },
+    grid: { left: 44, right: 20, top: 36, bottom: 52 },
+    xAxis: {
+      type: 'category',
+      data: rows.map(r => r.msgType),
+      axisLabel: { rotate: 24, interval: 0, color: '#6E8CA6' },
+      axisLine: { lineStyle: { color: '#E4EEF7' } }
+    },
+    yAxis: {
+      type: 'value',
+      minInterval: 1,
+      axisLabel: { color: '#6E8CA6' },
+      splitLine: { lineStyle: { color: '#EDF3FA' } }
+    },
     series: [
-      { name: '总调用', type: 'bar', data: rows.map(r => r.total), itemStyle: { color: '#1269B5' } },
-      { name: '成功', type: 'bar', data: rows.map(r => r.success), itemStyle: { color: '#67C23A' } }
+      { name: '总调用', type: 'bar', barMaxWidth: 26, data: rows.map(r => r.total), itemStyle: { color: '#1269B5' } },
+      { name: '成功', type: 'bar', barMaxWidth: 26, data: rows.map(r => r.success), itemStyle: { color: '#0E9488' } },
+      { name: '失败', type: 'bar', barMaxWidth: 26, data: rows.map(r => r.fail), itemStyle: { color: '#C0392B' } }
     ]
   })
 }
 
+function onResize() {
+  if (chart) chart.resize()
+}
+
 onMounted(async () => {
-  const res = await request.get('/admin/stats/today')
-  Object.assign(stats, res.data)
-  renderChart(res.data.byType || [])
+  window.addEventListener('resize', onResize)
+  try {
+    const res = await request.get('/admin/stats/today')
+    Object.assign(stats, res.data)
+    renderChart(res.data.byType || [])
+  } catch (e) {
+    /* 错误已由拦截器统一提示 */
+  }
 })
 
-onBeforeUnmount(() => { if (chart) { chart.dispose(); chart = null } })
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+  if (chart) {
+    chart.dispose()
+    chart = null
+  }
+})
 </script>
-<style>
-.page-title { margin:0 0 16px; font-size:18px; color:#134B77; font-weight:600; position:relative; padding-left:10px; }
-.page-title::before { content:''; position:absolute; left:0; top:50%; transform:translateY(-50%); width:4px; height:16px; border-radius:2px; background:linear-gradient(180deg,#1269B5,#0E9488); }
-</style>

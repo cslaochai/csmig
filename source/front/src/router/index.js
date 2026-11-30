@@ -18,15 +18,12 @@ const routes = [
             { path: 'alerts', name: 'Alerts', component: () => import('@/views/Alerts.vue'), meta: { title: '异常告警', icon: 'Bell' } },
             // ---- 交易管理 ----
             { path: 'logs', name: 'Logs', component: () => import('@/views/Logs.vue'), meta: { title: '交易流水', icon: 'List' } },
-            { path: 'compensation', name: 'Compensation', component: () => import('@/views/Compensation.vue'), meta: { title: '失败补偿', icon: 'RefreshLeft' } },
+            { path: 'compensation', name: 'Compensation', component: () => import('@/views/Compensation.vue'), meta: { title: '失败核查', icon: 'WarningFilled' } },
             // ---- 对账结算 ----
             { path: 'recon', name: 'Recon', component: () => import('@/views/Recon.vue'), meta: { title: '对账报表', icon: 'Tickets' } },
             { path: 'summary', name: 'Summary', component: () => import('@/views/Summary.vue'), meta: { title: '结算汇总', icon: 'DataLine' } },
-            // ---- 字典目录 ----
-            { path: 'dict', name: 'Dict', component: () => import('@/views/Dict.vue'), meta: { title: '医保目录缓存', icon: 'Files' } },
-            { path: 'person', name: 'Person', component: () => import('@/views/Person.vue'), meta: { title: '参保人信息', icon: 'User' } },
             // ---- 系统管理 ----
-            { path: 'config', name: 'Config', component: () => import('@/views/Config.vue'), meta: { title: '基础配置', icon: 'Setting' } },
+            { path: 'config', name: 'Config', component: () => import('@/views/Config.vue'), meta: { title: '运行参数', icon: 'Setting' } },
             { path: 'cert', name: 'Cert', component: () => import('@/views/Cert.vue'), meta: { title: '密钥与证书', icon: 'Key' } },
             { path: 'audit', name: 'Audit', component: () => import('@/views/Audit.vue'), meta: { title: '操作日志', icon: 'Memo' } }
         ]

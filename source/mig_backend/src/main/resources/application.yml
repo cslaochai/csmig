@@ -40,7 +40,7 @@ mig:
   upstream:
     connect-timeout-ms: 5000
     read-timeout-ms: 30000
-  # 加签加密开关（true=SM2签名+SM4加密+CSSSL证书双向验签；false=透传明文，开发期）
+  # 局端段加签加密开关（true=SM2签名+SM4数字信封+证书验签；false=透传明文，开发期）。院内段恒为明文
   crypto:
     enabled: ${MIG_CRYPTO_ENABLED:true}
     private-key: classpath:crypto/csmig-private.pem
