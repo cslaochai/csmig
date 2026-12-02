@@ -13,7 +13,7 @@ csmis医保局端mock（端口8090, context-path /mss）  ← 开发期上游
 
 ## 职责
 
-1. 接收HIS的医保请求（/gateway/2201、/gateway/2304、/gateway/2401、/gateway/4101、/insure/person/query等）
+1. 接收HIS的医保请求（`/gateway/{交易编号}`，编号按《定点医药机构接口规范（基线版）V1.2.02》：1101 人员信息、2001 待遇检查、2201 挂号、2206/2207 门诊、2303/2304 住院、2401/2402 出入院、4101/4102 清单上传与撤回、3201 对总账等）
 2. 落请求/响应日志（mig_gateway_log表，对账、排查重复扣费、审计用）
 3. 开发期：明文透传给csmis
 4. 生产期：在此层加国密SM2/SM4加签加密、CA证书管理、医保专网出口
@@ -29,7 +29,7 @@ Spring Boot 3.2.5 / Java 21 / MyBatis-Plus / MySQL（库：mip_gateway）
 - 登录鉴权与 cslk HIS 同方案：**SM2 国密口令加密传输 → BCrypt 存密 → JWT 会话**（24h）
   - `/mig/auth/publicKey` 取 SM2 公钥；`/mig/auth/login` 登录签发 JWT
   - 管理接口 `/mig/admin/**` 需 `Authorization: Bearer <token>`，未登录返回 401
-  - HIS 网关转发 `/mig/gateway/**`、`/mig/insure/**` 为机器对机器，**不鉴权**
+  - HIS 网关转发 `/mig/gateway/**` 为机器对机器，**不鉴权**；前置机不提供语义化别名路由（原 `/mig/insure/person/query` 已下线，参保核验走 1101）
 - 默认账号：`admin / 123456`（首次启动由 DataInitializer 自动创建，请登录后尽快修改）
 - 密钥口径（与 cslk HIS 一致）：
   - SM2 登录密钥对：16 进制私钥直接写死在 `application-pro.yml`（dev 写 dev 文件，均不入库），重启不失效

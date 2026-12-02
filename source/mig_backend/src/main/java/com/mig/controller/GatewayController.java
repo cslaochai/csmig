@@ -6,9 +6,10 @@ import org.springframework.web.bind.annotation.*;
 /**
  * 前置机统一入口：HIS 所有医保请求都打到这里，按报文类型转发上游。
  *
- * <p>路径与 csmis 对齐：/gateway/{msgType} 透传；/insure/person/query 参保查询透传；
- * /gateway/dayBill 日对账为 GET 无体明文（双侧不进信封）。
- * 报文处理统一在 {@code GatewayForwardService}：院内明文上送，局端段加签加密转发，回执验签解密后明文回 HIS。
+ * <p>路径与 csmis 对齐：/gateway/{msgType} 透传，msgType 即国标交易编号。
+ * 前置机不提供任何语义化别名路由——/insure/person/query 这类非标通道已下线，
+ * 参保核验统一走 1101。
+ * /gateway/dayBill 是院内运维取数口（GET 无体，不进国密信封），对总账的规范交易是 3201。
  */
 @RestController
 public class GatewayController {
@@ -25,12 +26,6 @@ public class GatewayController {
     @PostMapping("/gateway/{msgType}")
     public String gateway(@PathVariable String msgType, @RequestBody(required = false) String body) {
         return forwardService.forward(msgType, body);
-    }
-
-    /** 参保查询（HIS 的 InsuranceChannelService.checkInsured 走这个路径） */
-    @PostMapping("/insure/person/query")
-    public String insureQuery(@RequestBody(required = false) String body) {
-        return forwardService.forward("insurePersonQuery", body);
     }
 
     /** 日对账（HIS 拉对方账）：GET 无请求体，透传明文，不进国密信封 */

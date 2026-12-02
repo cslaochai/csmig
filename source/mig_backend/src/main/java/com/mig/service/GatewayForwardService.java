@@ -28,7 +28,6 @@ import java.nio.charset.StandardCharsets;
 public class GatewayForwardService {
 
     private static final MediaType JSON_UTF8 = new MediaType(MediaType.APPLICATION_JSON, StandardCharsets.UTF_8);
-    private static final String MSG_INSURE_QUERY = "insurePersonQuery";
     private static final String MSG_DAY_BILL = "dayBill";
 
     private final RestClient upstream;
@@ -133,11 +132,8 @@ public class GatewayForwardService {
         }
     }
 
-    /** 医保局端路径：参保查询走 /insure/person/query（csmis 实际路由），其余走 /gateway/{msgType} */
+    /** 医保局端路径：交易编号即路径，局端不为任何语义名单独开路由 */
     private String upstreamPath(String msgType) {
-        if (MSG_INSURE_QUERY.equals(msgType)) {
-            return "/insure/person/query";
-        }
         return "/gateway/" + msgType;
     }
 

@@ -1,7 +1,7 @@
 -- 前置机请求/响应日志：每笔HIS→医保局调用落一条，对账/排查重复扣费/审计用
 CREATE TABLE IF NOT EXISTS mip_gateway_log (
     id           BIGINT       NOT NULL COMMENT '主键ID',
-    msg_type     VARCHAR(16)  NOT NULL COMMENT '报文类型（2201/2304/2401/4101/dayBill等）',
+    msg_type     VARCHAR(16)  NOT NULL COMMENT '报文类型（1101/2001/2201/2206/2304/2401/4101/4102/dayBill等）',
     trade_no     VARCHAR(64)  NOT NULL COMMENT '业务幂等号（HIS传的）',
     success      TINYINT      NOT NULL DEFAULT 0 COMMENT '0-失败 1-成功',
     cost_ms      INT          NULL COMMENT '上游耗时毫秒',
