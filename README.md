@@ -13,7 +13,7 @@ csmis医保局端mock（端口8090, context-path /mss）  ← 开发期上游
 
 ## 职责
 
-1. 接收HIS的医保请求（/gateway/2201、/gateway/2301、/gateway/2304、/insure/person/query等）
+1. 接收HIS的医保请求（/gateway/2201、/gateway/2304、/gateway/2401、/gateway/4101、/insure/person/query等）
 2. 落请求/响应日志（mig_gateway_log表，对账、排查重复扣费、审计用）
 3. 开发期：明文透传给csmis
 4. 生产期：在此层加国密SM2/SM4加签加密、CA证书管理、医保专网出口

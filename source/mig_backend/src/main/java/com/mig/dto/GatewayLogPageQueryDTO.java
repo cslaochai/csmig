@@ -14,7 +14,7 @@ import lombok.EqualsAndHashCode;
 public class GatewayLogPageQueryDTO extends PageParam {
 
     /**
-     * 报文类型（2201/2301/2304/2305/dayBill 等；不传不筛选）
+     * 报文类型（2201/2304/2401/4101/dayBill 等；不传不筛选）
      */
     private String msgType;
 

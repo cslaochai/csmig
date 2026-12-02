@@ -20,7 +20,7 @@ public class GatewayController {
     }
 
     /**
-     * 通用报文转发：/gateway/2201、/gateway/2301、/gateway/2304、/gateway/2305…
+     * 通用报文转发：/gateway/2201、/gateway/2303、/gateway/2401、/gateway/4101…
      */
     @PostMapping("/gateway/{msgType}")
     public String gateway(@PathVariable String msgType, @RequestBody(required = false) String body) {

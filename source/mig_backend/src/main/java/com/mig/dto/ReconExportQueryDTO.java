@@ -18,7 +18,7 @@ public class ReconExportQueryDTO {
     private String date;
 
     /**
-     * 报文类型（2201/2301 等；不传导出全部类型）
+     * 报文类型（2201/2304 等；不传导出全部类型）
      */
     private String msgType;
 

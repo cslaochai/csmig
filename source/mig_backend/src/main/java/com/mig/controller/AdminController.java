@@ -83,7 +83,7 @@ public class AdminController {
      * 须先在 HIS 结算台账查原单状态，已入账先走冲正/撤销，确认未入账才可重新结算。
      */
     private static final Set<String> SENSITIVE_RESEND_TYPES = Set.of(
-            "2301", "2207", "2102", "2304", "2208", "2103", "2305");
+            "2207", "2304", "2208", "2305", "2102", "2103", "4103");
 
     private static final String SENSITIVE_RESEND_MSG =
             "资金类交易（结算/退费/撤销/冲正）不允许在前置机直接重发：请先在 HIS 结算台账核查原单状态，"
