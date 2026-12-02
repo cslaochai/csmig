@@ -109,7 +109,6 @@ import {
   Expand,
   Fold,
   HomeFilled,
-  Key,
   List,
   Memo,
   Odometer,
@@ -157,7 +156,6 @@ const menuGroups = [
     icon: Setting,
     children: [
       { path: '/config', title: '运行参数', icon: Setting },
-      { path: '/cert', title: '密钥与证书', icon: Key },
       { path: '/audit', title: '操作日志', icon: Memo },
     ],
   },
@@ -245,7 +243,8 @@ async function handleUserCommand(command) {
 
 <style scoped>
 .app-shell {
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
 }
 
 .app-header {
@@ -486,8 +485,10 @@ async function handleUserCommand(command) {
   min-width: 0;
   margin-left: 264px;
   height: calc(100vh - var(--his-header-h));
-  overflow: auto;
+  overflow: hidden;
   background: var(--his-bg);
+  display: flex;
+  flex-direction: column;
   transition: margin-left 0.2s ease;
 }
 
@@ -496,6 +497,11 @@ async function handleUserCommand(command) {
 }
 
 .app-content {
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
   padding: var(--his-page-pad);
+  display: flex;
+  flex-direction: column;
 }
 </style>

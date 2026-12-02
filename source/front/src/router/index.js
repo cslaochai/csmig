@@ -24,7 +24,6 @@ const routes = [
             { path: 'summary', name: 'Summary', component: () => import('@/views/Summary.vue'), meta: { title: '结算汇总', icon: 'DataLine' } },
             // ---- 系统管理 ----
             { path: 'config', name: 'Config', component: () => import('@/views/Config.vue'), meta: { title: '运行参数', icon: 'Setting' } },
-            { path: 'cert', name: 'Cert', component: () => import('@/views/Cert.vue'), meta: { title: '密钥与证书', icon: 'Key' } },
             { path: 'audit', name: 'Audit', component: () => import('@/views/Audit.vue'), meta: { title: '操作日志', icon: 'Memo' } }
         ]
     }

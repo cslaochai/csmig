@@ -16,8 +16,8 @@
             <el-date-picker v-model="query.date" type="date" value-format="YYYY-MM-DD" style="width: 150px"/>
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" @click="search">查询</el-button>
-            <el-button @click="reset">重置</el-button>
+            <el-button :icon="Search" type="primary" @click="search">查询</el-button>
+            <el-button :icon="Refresh" @click="reset">重置</el-button>
           </el-form-item>
         </el-form>
         <div class="toolbar-actions">
@@ -27,34 +27,30 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <div class="card-note" style="padding: 14px 16px 10px">
-        失败核查只做「查清原因、留档、导出」，不在前置机点重发。
-        资金类（2206/2207/2208、2301、2304、2305 等）结果未知时重发可能重复扣费，
-        须回 HIS 结算台账按 tradeNo 查原单状态：未入账才重结，已入账先冲正/撤销。
-        查询类（参保核验、目录下载、日对账）如需重试，也应由 HIS 侧按幂等键发起。
+      <div ref="tableHoldRef" class="table-hold">
+        <el-table v-loading="loading" :data="list" :max-height="tableMaxHeight" stripe>
+          <el-table-column label="类型" min-width="170">
+            <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
+          </el-table-column>
+          <el-table-column label="交易号" min-width="180" prop="tradeNo" show-overflow-tooltip/>
+          <el-table-column label="结果" width="80">
+            <template #default="{ row }">
+              <el-tag type="danger" size="small">失败</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="耗时" width="90" align="right">
+            <template #default="{ row }">{{ row.costMs }} ms</template>
+          </el-table-column>
+          <el-table-column label="失败原因" min-width="240" prop="errMsg" show-overflow-tooltip/>
+          <el-table-column label="时间" min-width="160" prop="createdAt"/>
+          <el-table-column label="操作" width="100" fixed="right">
+            <template #default="{ row }">
+              <el-button :icon="View" link type="primary" size="small" @click="openBody(row)">详情</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
       </div>
-      <el-table v-loading="loading" :data="list" stripe>
-        <el-table-column label="类型" width="190">
-          <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
-        </el-table-column>
-        <el-table-column label="交易号" min-width="200" prop="tradeNo" show-overflow-tooltip/>
-        <el-table-column label="结果" width="80">
-          <template #default="{ row }">
-            <el-tag type="danger" size="small">失败</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="耗时" width="90" align="right">
-          <template #default="{ row }">{{ row.costMs }} ms</template>
-        </el-table-column>
-        <el-table-column label="失败原因" min-width="260" prop="errMsg" show-overflow-tooltip/>
-        <el-table-column label="报文" width="100">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openBody(row)">查看</el-button>
-          </template>
-        </el-table-column>
-        <el-table-column label="时间" width="160" prop="createdAt"/>
-      </el-table>
-      <div class="list-footer">
+      <div ref="footerRef" class="list-footer">
         <el-pagination
             v-model:current-page="pagination.pageNum"
             v-model:page-size="pagination.pageSize"
@@ -67,22 +63,25 @@
       </div>
     </el-card>
 
-    <BodyDrawer v-model="bodyVisible" :row="currentRow"/>
+    <BodyDialog v-model="bodyVisible" :row="currentRow"/>
   </div>
 </template>
 
 <script setup>
 import { reactive, ref, onMounted } from 'vue'
+import { Refresh, Search, View } from '@element-plus/icons-vue'
 import request from '@/api/request'
 import { ElMessage } from 'element-plus'
 import { MSG_TYPES, msgTypeName } from '@/lib/msgTypes'
-import BodyDrawer from '@/components/BodyDrawer.vue'
+import { useTableMaxHeight } from '@/lib/useTableMaxHeight'
+import BodyDialog from '@/components/BodyDialog.vue'
 
 const loading = ref(false)
 const exporting = ref(false)
 const list = ref([])
-const pagination = reactive({ pageNum: 1, pageSize: 20, total: 0 })
+const pagination = reactive({ pageNum: 1, pageSize: 10, total: 0 })
 const query = reactive({ msgType: '', tradeNo: '', date: '' })
+const { tableHoldRef, footerRef, tableMaxHeight } = useTableMaxHeight()
 const bodyVisible = ref(false)
 const currentRow = ref({})
 

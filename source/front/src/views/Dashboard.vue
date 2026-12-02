@@ -22,9 +22,8 @@
     <el-card shadow="never">
       <div class="card-head">
         <span class="card-head-title">今日按报文类型分布</span>
-        <span class="card-note" style="padding: 0">2201 挂号 / 2301 门诊结算 / 2304 退费 / dayBill 日对账</span>
       </div>
-      <div ref="chartRef" style="height: 320px"></div>
+      <div ref="chartRef" style="height: 280px"></div>
     </el-card>
 
     <el-card class="table-card" shadow="never">
@@ -32,21 +31,16 @@
         <span class="card-head-title">最新失败交易</span>
         <el-button link type="primary" size="small" @click="$router.push('/compensation')">去失败核查</el-button>
       </div>
-      <el-table :data="stats.recent" stripe empty-text="今日暂无失败交易">
-        <el-table-column label="类型" width="190">
-          <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
-        </el-table-column>
-        <el-table-column label="交易号" min-width="180" prop="tradeNo" show-overflow-tooltip/>
-        <el-table-column label="结果" width="80">
-          <template #default="{ row }">
-            <el-tag :type="row.success === 1 ? 'success' : 'danger'" size="small">
-              {{ row.success === 1 ? '成功' : '失败' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="失败原因" min-width="220" prop="errMsg" show-overflow-tooltip/>
-        <el-table-column label="时间" width="160" prop="createdAt"/>
-      </el-table>
+      <div ref="tableHoldRef" class="table-hold">
+        <el-table :data="stats.recent" :max-height="tableMaxHeight" stripe empty-text="今日暂无失败交易">
+          <el-table-column label="类型" min-width="190">
+            <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
+          </el-table-column>
+          <el-table-column label="交易号" min-width="180" prop="tradeNo" show-overflow-tooltip/>
+          <el-table-column label="失败原因" min-width="240" prop="errMsg" show-overflow-tooltip/>
+          <el-table-column label="时间" min-width="160" prop="createdAt"/>
+        </el-table>
+      </div>
     </el-card>
   </div>
 </template>
@@ -56,8 +50,10 @@ import { reactive, ref, onMounted, onBeforeUnmount } from 'vue'
 import request from '@/api/request'
 import * as echarts from 'echarts'
 import { msgTypeName } from '@/lib/msgTypes'
+import { useTableMaxHeight } from '@/lib/useTableMaxHeight'
 
 const stats = reactive({ total: 0, success: 0, fail: 0, successRate: 100, avgCostMs: 0, byType: [], recent: [] })
+const { tableHoldRef, tableMaxHeight } = useTableMaxHeight()
 const chartRef = ref(null)
 let chart = null
 

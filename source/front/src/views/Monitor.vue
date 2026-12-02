@@ -24,44 +24,49 @@
         <span class="card-head-title">最近调用</span>
         <el-button link type="primary" size="small" @click="goLogs">查看全部流水</el-button>
       </div>
-      <el-table :data="stats.recent" stripe>
-        <el-table-column label="类型" width="190">
-          <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
-        </el-table-column>
-        <el-table-column label="交易号" min-width="180" prop="tradeNo" show-overflow-tooltip/>
-        <el-table-column label="结果" width="80">
-          <template #default="{ row }">
-            <el-tag :type="row.success === 1 ? 'success' : 'danger'" size="small">
-              {{ row.success === 1 ? '成功' : '失败' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="耗时" width="90" align="right">
-          <template #default="{ row }">{{ row.costMs }} ms</template>
-        </el-table-column>
-        <el-table-column label="报文" width="100">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openBody(row)">查看</el-button>
-          </template>
-        </el-table-column>
-        <el-table-column label="失败原因" min-width="200" prop="errMsg" show-overflow-tooltip/>
-        <el-table-column label="时间" width="160" prop="createdAt"/>
-      </el-table>
+      <div ref="tableHoldRef" class="table-hold">
+        <el-table :data="stats.recent" :max-height="tableMaxHeight" stripe>
+          <el-table-column label="类型" min-width="190">
+            <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
+          </el-table-column>
+          <el-table-column label="交易号" min-width="180" prop="tradeNo" show-overflow-tooltip/>
+          <el-table-column label="结果" width="80">
+            <template #default="{ row }">
+              <el-tag :type="row.success === 1 ? 'success' : 'danger'" size="small">
+                {{ row.success === 1 ? '成功' : '失败' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="耗时" width="90" align="right">
+            <template #default="{ row }">{{ row.costMs }} ms</template>
+          </el-table-column>
+          <el-table-column label="失败原因" min-width="220" prop="errMsg" show-overflow-tooltip/>
+          <el-table-column label="时间" min-width="160" prop="createdAt"/>
+          <el-table-column label="操作" width="90" fixed="right">
+            <template #default="{ row }">
+              <el-button :icon="View" link type="primary" size="small" @click="openBody(row)">详情</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </el-card>
 
-    <BodyDrawer v-model="bodyVisible" :row="currentRow"/>
+    <BodyDialog v-model="bodyVisible" :row="currentRow"/>
   </div>
 </template>
 
 <script setup>
 import { reactive, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { View } from '@element-plus/icons-vue'
 import request from '@/api/request'
 import { msgTypeName } from '@/lib/msgTypes'
-import BodyDrawer from '@/components/BodyDrawer.vue'
+import { useTableMaxHeight } from '@/lib/useTableMaxHeight'
+import BodyDialog from '@/components/BodyDialog.vue'
 
 const router = useRouter()
 const stats = reactive({ total: 0, success: 0, fail: 0, successRate: 100, avgCostMs: 0, recent: [] })
+const { tableHoldRef, tableMaxHeight } = useTableMaxHeight()
 const bodyVisible = ref(false)
 const currentRow = ref({})
 

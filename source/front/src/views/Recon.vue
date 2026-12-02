@@ -46,30 +46,29 @@
           <el-button type="primary" :loading="exporting" @click="exportCsv">导出 CSV</el-button>
         </div>
       </div>
-      <div class="card-note" style="padding-left: 0">
-        按当日流水导出，供财务与医保科对账；金额口径与医保局 dayBill 日对账单的比对在「结算汇总」查看。
-      </div>
     </el-card>
 
     <el-card class="table-card" shadow="never">
       <div class="card-head" style="padding: 14px 16px 0">
         <span class="card-head-title">当日按报文类型分布</span>
       </div>
-      <el-table :data="typeRows" stripe empty-text="当日暂无交易">
-        <el-table-column label="报文类型" min-width="200">
-          <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
-        </el-table-column>
-        <el-table-column label="笔数" width="120" prop="total"/>
-        <el-table-column label="成功" width="120" prop="success"/>
-        <el-table-column label="失败" width="120" prop="fail"/>
-        <el-table-column label="成功率" width="120">
-          <template #default="{ row }">
-            <el-tag :type="row.rate >= 99 ? 'success' : row.rate >= 95 ? 'warning' : 'danger'" size="small">
-              {{ row.rate }}%
-            </el-tag>
-          </template>
-        </el-table-column>
-      </el-table>
+      <div ref="tableHoldRef" class="table-hold">
+        <el-table :data="typeRows" :max-height="tableMaxHeight" stripe empty-text="当日暂无交易">
+          <el-table-column label="报文类型" min-width="200">
+            <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
+          </el-table-column>
+          <el-table-column label="笔数" min-width="120" prop="total"/>
+          <el-table-column label="成功" min-width="120" prop="success"/>
+          <el-table-column label="失败" min-width="120" prop="fail"/>
+          <el-table-column label="成功率" min-width="120">
+            <template #default="{ row }">
+              <el-tag :type="row.rate >= 99 ? 'success' : row.rate >= 95 ? 'warning' : 'danger'" size="small">
+                {{ row.rate }}%
+              </el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </el-card>
   </div>
 </template>
@@ -79,11 +78,13 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import request from '@/api/request'
 import { ElMessage } from 'element-plus'
 import { msgTypeName, MSG_TYPES } from '@/lib/msgTypes'
+import { useTableMaxHeight } from '@/lib/useTableMaxHeight'
 
 const date = ref(new Date().toISOString().slice(0, 10))
 const exportMsgType = ref('')
 const failOnly = ref(false)
 const exporting = ref(false)
+const { tableHoldRef, tableMaxHeight } = useTableMaxHeight()
 const summary = reactive({ total: 0, success: 0, fail: 0, successRate: 100, avgCostMs: 0, byType: [] })
 
 const typeRows = computed(() => (summary.byType || []).map(item => ({

@@ -30,17 +30,6 @@
         <el-descriptions-item label="院内段">HIS ↔ 前置：内网明文，不做报文级国密</el-descriptions-item>
       </el-descriptions>
     </el-card>
-
-    <el-card shadow="never">
-      <div class="card-head">
-        <span class="card-head-title">修改方式</span>
-      </div>
-      <div class="card-note" style="padding: 0">
-        运行参数来自后端 <code>application-dev.yml / application-pro.yml</code> 的 <code>mig.*</code>，
-        为只读展示。调整上游地址、超时、国密开关需改配置文件并重启前置机；
-        证书与密钥的当前状态在「密钥与证书」页查看，不在页面里改。
-      </div>
-    </el-card>
   </div>
 </template>
 
@@ -66,14 +55,3 @@ onMounted(async () => {
   }
 })
 </script>
-
-<style scoped>
-code {
-  padding: 1px 4px;
-  font-family: Consolas, monospace;
-  color: #134B77;
-  background: #F2F7FB;
-  border: 1px solid #E3ECF5;
-  border-radius: 3px;
-}
-</style>

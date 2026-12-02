@@ -9,7 +9,7 @@
           <el-radio-button :value="30">30 日</el-radio-button>
         </el-radio-group>
       </div>
-      <div ref="chartRef" style="height: 320px"></div>
+      <div ref="chartRef" style="height: 280px"></div>
     </el-card>
 
     <el-card class="table-card" shadow="never">
@@ -17,23 +17,22 @@
         <span class="card-head-title">今日按报文类型汇总</span>
         <el-button link type="primary" size="small" @click="$router.push('/recon')">去对账报表</el-button>
       </div>
-      <el-table :data="todayRows" stripe empty-text="今日暂无交易">
-        <el-table-column label="报文类型" min-width="200">
-          <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
-        </el-table-column>
-        <el-table-column label="笔数" width="120" prop="total"/>
-        <el-table-column label="成功" width="120" prop="success"/>
-        <el-table-column label="失败" width="120" prop="fail"/>
-        <el-table-column label="成功率" width="120">
-          <template #default="{ row }">
-            <el-tag :type="row.rate >= 99 ? 'success' : row.rate >= 95 ? 'warning' : 'danger'" size="small">
-              {{ row.rate }}%
-            </el-tag>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div class="card-note">
-        汇总按前置机流水统计；金额层面的日对账以医保局 dayBill 回执为准，前置机不做基金账。
+      <div ref="tableHoldRef" class="table-hold">
+        <el-table :data="todayRows" :max-height="tableMaxHeight" stripe empty-text="今日暂无交易">
+          <el-table-column label="报文类型" min-width="200">
+            <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
+          </el-table-column>
+          <el-table-column label="笔数" min-width="120" prop="total"/>
+          <el-table-column label="成功" min-width="120" prop="success"/>
+          <el-table-column label="失败" min-width="120" prop="fail"/>
+          <el-table-column label="成功率" min-width="120">
+            <template #default="{ row }">
+              <el-tag :type="row.rate >= 99 ? 'success' : row.rate >= 95 ? 'warning' : 'danger'" size="small">
+                {{ row.rate }}%
+              </el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
       </div>
     </el-card>
   </div>
@@ -44,9 +43,11 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import request from '@/api/request'
 import * as echarts from 'echarts'
 import { msgTypeName } from '@/lib/msgTypes'
+import { useTableMaxHeight } from '@/lib/useTableMaxHeight'
 
 const days = ref(7)
 const rows = ref([])
+const { tableHoldRef, tableMaxHeight } = useTableMaxHeight()
 const chartRef = ref(null)
 let chart = null
 

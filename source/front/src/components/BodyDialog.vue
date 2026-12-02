@@ -1,5 +1,13 @@
 <template>
-  <el-drawer v-model="visible" title="报文详情" size="760px" destroy-on-close>
+  <el-dialog
+    v-model="visible"
+    title="报文详情"
+    width="880px"
+    top="6vh"
+    append-to-body
+    destroy-on-close
+    class="body-dialog"
+  >
     <el-descriptions :column="2" border size="small" class="body-meta">
       <el-descriptions-item label="报文类型">{{ msgTypeName(row.msgType) }}</el-descriptions-item>
       <el-descriptions-item label="交易号">{{ row.tradeNo || '-' }}</el-descriptions-item>
@@ -29,7 +37,11 @@
         <pre class="body-pre">{{ row.responseRaw }}</pre>
       </el-tab-pane>
     </el-tabs>
-  </el-drawer>
+
+    <template #footer>
+      <el-button @click="visible = false">关闭</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup>
@@ -37,7 +49,7 @@ import { ref, watch } from 'vue'
 import { msgTypeName } from '@/lib/msgTypes'
 
 const visible = defineModel({ type: Boolean, default: false })
-const props = defineProps({
+defineProps({
   row: { type: Object, default: () => ({}) }
 })
 
@@ -74,7 +86,7 @@ function cipher(body) {
 .body-pre {
   margin: 0;
   padding: 12px 14px;
-  max-height: 520px;
+  max-height: 46vh;
   overflow: auto;
   font-family: Consolas, 'Courier New', monospace;
   font-size: 12px;

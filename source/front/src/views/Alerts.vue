@@ -1,5 +1,5 @@
 <template>
-  <div class="page">
+  <div class="page page-fill">
     <div class="stat-strip">
       <div class="stat-cell">
         <div class="stat-label">今日总调用</div>
@@ -18,11 +18,11 @@
     <div class="chart-grid">
       <el-card shadow="never">
         <div class="card-head"><span class="card-head-title">今日失败按报文类型分布</span></div>
-        <div ref="byTypeRef" style="height: 240px"></div>
+        <div ref="byTypeRef" style="height: 200px"></div>
       </el-card>
       <el-card shadow="never">
         <div class="card-head"><span class="card-head-title">最近 24 小时失败趋势</span></div>
-        <div ref="hourlyRef" style="height: 240px"></div>
+        <div ref="hourlyRef" style="height: 200px"></div>
       </el-card>
     </div>
 
@@ -31,17 +31,19 @@
         <span class="card-head-title">最近失败交易</span>
         <el-button link type="primary" size="small" @click="$router.push('/compensation')">去失败核查</el-button>
       </div>
-      <el-table :data="stats.recent" stripe>
-        <el-table-column label="类型" width="190">
-          <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
-        </el-table-column>
-        <el-table-column label="交易号" min-width="180" prop="tradeNo" show-overflow-tooltip/>
-        <el-table-column label="耗时" width="90" align="right">
-          <template #default="{ row }">{{ row.costMs }} ms</template>
-        </el-table-column>
-        <el-table-column label="失败原因" min-width="240" prop="errMsg" show-overflow-tooltip/>
-        <el-table-column label="时间" width="160" prop="createdAt"/>
-      </el-table>
+      <div class="table-flex">
+        <el-table :data="stats.recent" stripe height="100%">
+          <el-table-column label="类型" width="190">
+            <template #default="{ row }">{{ msgTypeName(row.msgType) }}</template>
+          </el-table-column>
+          <el-table-column label="交易号" min-width="180" prop="tradeNo" show-overflow-tooltip/>
+          <el-table-column label="耗时" width="90" align="right">
+            <template #default="{ row }">{{ row.costMs }} ms</template>
+          </el-table-column>
+          <el-table-column label="失败原因" min-width="240" prop="errMsg" show-overflow-tooltip/>
+          <el-table-column label="时间" width="160" prop="createdAt"/>
+        </el-table>
+      </div>
     </el-card>
 
     <el-card class="table-card" shadow="never">
@@ -49,29 +51,28 @@
         <span class="card-head-title">告警规则</span>
         <el-button type="primary" size="small" @click="openCreate">新增规则</el-button>
       </div>
-      <el-table :data="rules" stripe empty-text="暂无规则">
-        <el-table-column label="规则类型" width="140">
-          <template #default="{ row }">{{ ruleTypeName(row.ruleType) }}</template>
-        </el-table-column>
-        <el-table-column label="阈值" width="160">
-          <template #default="{ row }">{{ ruleTypeUnit(row.ruleType) }} {{ row.threshold }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-switch :model-value="row.enabled === 1" size="small" @change="v => toggle(row, v)"/>
-          </template>
-        </el-table-column>
-        <el-table-column label="说明" min-width="220" prop="remark" show-overflow-tooltip/>
-        <el-table-column label="操作" width="120" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="danger" size="small" @click="removeRule(row)">删除</el-button>
-          </template>
-        </el-table-column>
-        <el-table-column label="创建时间" width="160" prop="createdAt"/>
-      </el-table>
-      <div class="card-note">
-        规则由定时任务按指标扫描触发（失败率 / 失败笔数 / 平均耗时超阈值）；当前版本提供规则配置入口。
+      <div class="table-flex">
+        <el-table :data="rules" stripe height="100%" empty-text="暂无规则">
+          <el-table-column label="规则类型" width="140">
+            <template #default="{ row }">{{ ruleTypeName(row.ruleType) }}</template>
+          </el-table-column>
+          <el-table-column label="阈值" width="160">
+            <template #default="{ row }">{{ ruleTypeUnit(row.ruleType) }} {{ row.threshold }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <el-switch :model-value="row.enabled === 1" size="small" @change="v => toggle(row, v)"/>
+            </template>
+          </el-table-column>
+          <el-table-column label="说明" min-width="220" prop="remark" show-overflow-tooltip/>
+          <el-table-column label="操作" width="120" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button link type="danger" size="small" @click="removeRule(row)">删除</el-button>
+            </template>
+          </el-table-column>
+          <el-table-column label="创建时间" width="160" prop="createdAt"/>
+        </el-table>
       </div>
     </el-card>
 
@@ -258,6 +259,7 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+  flex: 0 0 auto;
 }
 
 @media (max-width: 1100px) {
