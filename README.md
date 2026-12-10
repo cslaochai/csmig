@@ -30,7 +30,7 @@ Spring Boot 3.2.5 / Java 21 / MyBatis-Plus / MySQL（库：mip_gateway）
   - `/mig/auth/publicKey` 取 SM2 公钥；`/mig/auth/login` 登录签发 JWT
   - 管理接口 `/mig/admin/**` 需 `Authorization: Bearer <token>`，未登录返回 401
   - HIS 网关转发 `/mig/gateway/**` 为机器对机器，**不鉴权**；前置机不提供语义化别名路由（原 `/mig/insure/person/query` 已下线，参保核验走 1101）
-- 默认账号：`admin / 123456`（首次启动由 DataInitializer 自动创建，请登录后尽快修改）
+- 默认账号：`admin / 123456`（由 `docs/03-铺底数据/01-管理账号.sql` 落库，启动不做任何数据初始化；请登录后尽快改密）
 - 密钥口径（与 cslk HIS 一致）：
   - SM2 登录密钥对：16 进制私钥直接写死在 `application-pro.yml`（dev 写 dev 文件，均不入库），重启不失效
   - `MIG_JWT_SECRET`（JWT 签名密钥，生产由 .env 注入；不填则 token 签发/校验不可用）

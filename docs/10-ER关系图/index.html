@@ -1,0 +1,2065 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>csmig 全库 E-R 连线图</title>
+<script src="vendor/mermaid.min.js"></script>
+<link rel="stylesheet" href="viewer.css">
+</head><body>
+<header class="top">
+  <div class="brand"><b>csmig</b><span>25 表 · 8 域 · 17 关系 · 左栏逐表说明「它回答什么」</span></div>
+  <nav class="tabs">
+    <button data-tab="domain" class="on">分域连线图</button>
+    <button data-tab="overview">全域关系总览</button>
+    <button data-tab="focus">单表邻居图</button>
+  </nav>
+  <div class="tools">
+    <input id="search" list="tlist" placeholder="表名回车直达邻居图，如 mip_gateway_log">
+    <datalist id="tlist"></datalist>
+    <label class="sw" style="display:none"><input type="checkbox" id="onlyProven">只画有数据证据的关系</label>
+    <label class="sw" id="allChildWrap" style="display:none"><input type="checkbox" id="allChildren">展开全部子表</label>
+    <button id="fit" title="整图缩到窗口；低于 50% 时按 50% 显示，剩余部分拖动查看（双击放大、Shift+双击缩小）">适应窗口</button><button id="zin">+</button><button id="zout">−</button><button id="reset">100%</button>
+  </div>
+</header>
+<div class="body">
+  <aside id="side"></aside>
+  <main id="stage"><div id="canvas"></div></main>
+</div>
+<footer id="status"></footer>
+<script>
+var DATA = {
+  "tables": [
+    [
+      "mip_gateway_log",
+      "前置机网关日志",
+      1
+    ],
+    [
+      "mip_sys_user",
+      "前置机管理用户",
+      2
+    ],
+    [
+      "mip_audit_log",
+      "操作审计日志",
+      2
+    ],
+    [
+      "mip_dict_cache",
+      "医保目录缓存",
+      3
+    ],
+    [
+      "mip_alert_rule",
+      "告警规则",
+      3
+    ],
+    [
+      "mip_idempotent",
+      "交易幂等键",
+      4
+    ],
+    [
+      "mip_settle_order",
+      "医保结算单",
+      4
+    ],
+    [
+      "mip_settle_detail",
+      "结算费用明细",
+      4
+    ],
+    [
+      "mip_recon_batch",
+      "对账批次",
+      5
+    ],
+    [
+      "mip_recon_detail",
+      "局端对账明细",
+      5
+    ],
+    [
+      "mip_recon_diff",
+      "对账差异",
+      5
+    ],
+    [
+      "mip_recon_confirm",
+      "对账确认",
+      5
+    ],
+    [
+      "mip_resend_task",
+      "重发补偿任务",
+      6
+    ],
+    [
+      "mip_reversal",
+      "冲正撤销记录",
+      6
+    ],
+    [
+      "mip_dict_version",
+      "医保目录版本",
+      7
+    ],
+    [
+      "mip_dict_change",
+      "目录变更流水",
+      7
+    ],
+    [
+      "mip_dict_sync_task",
+      "目录同步任务",
+      7
+    ],
+    [
+      "mip_alert_event",
+      "告警事件",
+      7
+    ],
+    [
+      "mip_alert_notify",
+      "告警通知记录",
+      7
+    ],
+    [
+      "mip_cert",
+      "证书台账",
+      8
+    ],
+    [
+      "mip_key_rotate_log",
+      "密钥轮换记录",
+      8
+    ],
+    [
+      "mip_org",
+      "定点机构",
+      8
+    ],
+    [
+      "mip_dept",
+      "科室备案",
+      8
+    ],
+    [
+      "mip_doctor",
+      "医师护士备案",
+      8
+    ],
+    [
+      "mip_msg_template",
+      "报文模板版本",
+      8
+    ]
+  ],
+  "pk": {
+    "mip_gateway_log": [
+      "id"
+    ],
+    "mip_sys_user": [
+      "id"
+    ],
+    "mip_audit_log": [
+      "id"
+    ],
+    "mip_dict_cache": [
+      "id"
+    ],
+    "mip_alert_rule": [
+      "id"
+    ],
+    "mip_idempotent": [
+      "id"
+    ],
+    "mip_settle_order": [
+      "id"
+    ],
+    "mip_settle_detail": [
+      "id"
+    ],
+    "mip_recon_batch": [
+      "id"
+    ],
+    "mip_recon_detail": [
+      "id"
+    ],
+    "mip_recon_diff": [
+      "id"
+    ],
+    "mip_recon_confirm": [
+      "id"
+    ],
+    "mip_resend_task": [
+      "id"
+    ],
+    "mip_reversal": [
+      "id"
+    ],
+    "mip_dict_version": [
+      "id"
+    ],
+    "mip_dict_change": [
+      "id"
+    ],
+    "mip_dict_sync_task": [
+      "id"
+    ],
+    "mip_alert_event": [
+      "id"
+    ],
+    "mip_alert_notify": [
+      "id"
+    ],
+    "mip_cert": [
+      "id"
+    ],
+    "mip_key_rotate_log": [
+      "id"
+    ],
+    "mip_org": [
+      "id"
+    ],
+    "mip_dept": [
+      "id"
+    ],
+    "mip_doctor": [
+      "id"
+    ],
+    "mip_msg_template": [
+      "id"
+    ]
+  },
+  "keycols": {
+    "mip_gateway_log": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID（雪花）"
+      ],
+      [
+        "VARCHAR",
+        "msg_type",
+        "报文类型/交易编号"
+      ],
+      [
+        "VARCHAR",
+        "trade_no",
+        "业务幂等号，取不到记 -"
+      ],
+      [
+        "TINYINT",
+        "success",
+        "0-失败 1-成功"
+      ],
+      [
+        "INT",
+        "cost_ms",
+        "上游耗时ms"
+      ],
+      [
+        "MEDIUMTEXT",
+        "request_body",
+        "请求业务明文"
+      ],
+      [
+        "MEDIUMTEXT",
+        "request_raw",
+        "请求密文信封"
+      ],
+      [
+        "MEDIUMTEXT",
+        "response_body",
+        "回执业务明文"
+      ],
+      [
+        "MEDIUMTEXT",
+        "response_raw",
+        "回执密文信封"
+      ],
+      [
+        "VARCHAR",
+        "err_msg",
+        "失败原因"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "落库时间"
+      ]
+    ],
+    "mip_sys_user": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "username",
+        "登录账号（唯一）"
+      ],
+      [
+        "VARCHAR",
+        "password",
+        "BCrypt哈希"
+      ],
+      [
+        "VARCHAR",
+        "real_name",
+        "姓名"
+      ],
+      [
+        "VARCHAR",
+        "role_code",
+        "角色编码，当前只有ADMIN"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "1-启用 0-禁用"
+      ],
+      [
+        "DATETIME",
+        "last_login_time",
+        "最近登录时间"
+      ],
+      [
+        "VARCHAR",
+        "last_login_ip",
+        "最近登录IP"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ]
+    ],
+    "mip_audit_log": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "username",
+        "操作人账号"
+      ],
+      [
+        "VARCHAR",
+        "action",
+        "LOGIN/RESEND/DICT_* 等"
+      ],
+      [
+        "VARCHAR",
+        "target",
+        "多态操作对象"
+      ],
+      [
+        "VARCHAR",
+        "detail",
+        "操作详情"
+      ],
+      [
+        "VARCHAR",
+        "ip",
+        "来源IP"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "操作时间"
+      ]
+    ],
+    "mip_dict_cache": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "dict_type",
+        "DRUG/DIAG/MAT/IVD"
+      ],
+      [
+        "VARCHAR",
+        "his_code",
+        "院内编码"
+      ],
+      [
+        "VARCHAR",
+        "his_name",
+        "院内名称"
+      ],
+      [
+        "VARCHAR",
+        "medi_code",
+        "医保编码"
+      ],
+      [
+        "VARCHAR",
+        "medi_name",
+        "医保名称"
+      ],
+      [
+        "TINYINT",
+        "match_status",
+        "0-未匹配 1-已匹配"
+      ],
+      [
+        "DATETIME",
+        "updated_at",
+        "更新时间"
+      ]
+    ],
+    "mip_alert_rule": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "rule_type",
+        "FAIL_RATE/FAIL_COUNT/AVG_COST"
+      ],
+      [
+        "DECIMAL",
+        "threshold",
+        "阈值"
+      ],
+      [
+        "TINYINT",
+        "enabled",
+        "1-启用 0-停用"
+      ],
+      [
+        "VARCHAR",
+        "remark",
+        "规则说明"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ]
+    ],
+    "mip_idempotent": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "msg_type",
+        "报文类型（交易编号）"
+      ],
+      [
+        "VARCHAR",
+        "trade_no",
+        "业务幂等号（HIS 传入）"
+      ],
+      [
+        "TINYINT",
+        "state",
+        "0-处理中 1-成功 2-失败 3-已撤销"
+      ],
+      [
+        "BIGINT",
+        "log_id",
+        "首笔落库的流水ID"
+      ],
+      [
+        "DATETIME",
+        "first_seen",
+        "首次受理时间"
+      ],
+      [
+        "DATETIME",
+        "updated_at",
+        "更新时间"
+      ]
+    ],
+    "mip_settle_order": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "settle_no",
+        "医保结算单号（唯一）"
+      ],
+      [
+        "VARCHAR",
+        "his_settle_no",
+        "HIS 结算流水号"
+      ],
+      [
+        "VARCHAR",
+        "org_code",
+        "机构/院区编码"
+      ],
+      [
+        "VARCHAR",
+        "visit_no",
+        "就诊号"
+      ],
+      [
+        "VARCHAR",
+        "patient_id",
+        "患者主索引"
+      ],
+      [
+        "VARCHAR",
+        "patient_name",
+        "患者姓名"
+      ],
+      [
+        "VARCHAR",
+        "id_card_mask",
+        "身份证掩码"
+      ],
+      [
+        "VARCHAR",
+        "settle_type",
+        "OUTP-门诊 INP-住院"
+      ],
+      [
+        "VARCHAR",
+        "med_type",
+        "医疗类别码"
+      ],
+      [
+        "DECIMAL",
+        "total_amount",
+        "医疗总费用"
+      ],
+      [
+        "DECIMAL",
+        "fund_pay",
+        "统筹基金支付"
+      ],
+      [
+        "DECIMAL",
+        "acct_pay",
+        "个人账户支付"
+      ],
+      [
+        "DECIMAL",
+        "cash_pay",
+        "个人现金支付"
+      ],
+      [
+        "DECIMAL",
+        "self_pay",
+        "自费+自付合计"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "0-已受理 1-成功 2-已撤销 3-已退费"
+      ],
+      [
+        "BIGINT",
+        "req_log_id",
+        "发起结算的流水ID"
+      ],
+      [
+        "DATETIME",
+        "settle_time",
+        "结算完成时间"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ],
+      [
+        "DATETIME",
+        "updated_at",
+        "更新时间"
+      ]
+    ],
+    "mip_settle_detail": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "BIGINT",
+        "order_id",
+        "所属结算单ID"
+      ],
+      [
+        "VARCHAR",
+        "settle_no",
+        "结算单号（冗余）"
+      ],
+      [
+        "INT",
+        "item_seq",
+        "明细序号"
+      ],
+      [
+        "VARCHAR",
+        "item_type",
+        "DRUG/DIAG/MAT/IVD/OTHER"
+      ],
+      [
+        "VARCHAR",
+        "his_code",
+        "院内项目编码"
+      ],
+      [
+        "VARCHAR",
+        "his_name",
+        "院内项目名称"
+      ],
+      [
+        "VARCHAR",
+        "medi_code",
+        "医保项目编码"
+      ],
+      [
+        "VARCHAR",
+        "medi_name",
+        "医保项目名称"
+      ],
+      [
+        "VARCHAR",
+        "spec",
+        "规格"
+      ],
+      [
+        "VARCHAR",
+        "unit",
+        "单位"
+      ],
+      [
+        "DECIMAL",
+        "qty",
+        "数量"
+      ],
+      [
+        "DECIMAL",
+        "price",
+        "单价"
+      ],
+      [
+        "DECIMAL",
+        "amount",
+        "金额"
+      ],
+      [
+        "DECIMAL",
+        "self_pay_ratio",
+        "自付比例"
+      ],
+      [
+        "DECIMAL",
+        "fund_pay",
+        "本明细基金支付"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ]
+    ],
+    "mip_recon_batch": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "DATE",
+        "bill_date",
+        "业务日期"
+      ],
+      [
+        "VARCHAR",
+        "source",
+        "MEDI-局端文件 OURS-我方汇总"
+      ],
+      [
+        "VARCHAR",
+        "file_name",
+        "局端对账文件名"
+      ],
+      [
+        "VARCHAR",
+        "file_md5",
+        "文件MD5，防重复导入"
+      ],
+      [
+        "INT",
+        "medi_count",
+        "局端笔数"
+      ],
+      [
+        "DECIMAL",
+        "medi_amount",
+        "局端金额合计"
+      ],
+      [
+        "INT",
+        "our_count",
+        "我方笔数"
+      ],
+      [
+        "DECIMAL",
+        "our_amount",
+        "我方金额合计"
+      ],
+      [
+        "INT",
+        "diff_count",
+        "差异笔数"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "0-待对账 1-对平 2-有差异 3-已确认"
+      ],
+      [
+        "DATETIME",
+        "fetched_at",
+        "文件获取时间"
+      ],
+      [
+        "DATETIME",
+        "finished_at",
+        "对账完成时间"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ]
+    ],
+    "mip_recon_detail": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "BIGINT",
+        "batch_id",
+        "所属批次ID"
+      ],
+      [
+        "DATE",
+        "bill_date",
+        "业务日期"
+      ],
+      [
+        "INT",
+        "row_no",
+        "文件行号"
+      ],
+      [
+        "VARCHAR",
+        "settle_no",
+        "医保结算单号"
+      ],
+      [
+        "VARCHAR",
+        "trade_no",
+        "交易号"
+      ],
+      [
+        "DECIMAL",
+        "total_amount",
+        "医疗总费用"
+      ],
+      [
+        "DECIMAL",
+        "fund_pay",
+        "统筹基金支付"
+      ],
+      [
+        "DECIMAL",
+        "acct_pay",
+        "个人账户支付"
+      ],
+      [
+        "DECIMAL",
+        "cash_pay",
+        "个人现金支付"
+      ],
+      [
+        "DATETIME",
+        "settle_time",
+        "局端结算时间"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ]
+    ],
+    "mip_recon_diff": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "BIGINT",
+        "batch_id",
+        "所属批次ID"
+      ],
+      [
+        "DATE",
+        "bill_date",
+        "业务日期"
+      ],
+      [
+        "VARCHAR",
+        "settle_no",
+        "结算单号"
+      ],
+      [
+        "VARCHAR",
+        "diff_type",
+        "OUR_ONLY/THEIR_ONLY/AMOUNT/STATUS"
+      ],
+      [
+        "DECIMAL",
+        "our_amount",
+        "我方金额"
+      ],
+      [
+        "DECIMAL",
+        "their_amount",
+        "局端金额"
+      ],
+      [
+        "DECIMAL",
+        "diff_amount",
+        "差额（我方-局端）"
+      ],
+      [
+        "BIGINT",
+        "our_log_id",
+        "我方结算流水ID"
+      ],
+      [
+        "TINYINT",
+        "handle_status",
+        "0-待处理 1-处理中 2-已处理 3-挂账"
+      ],
+      [
+        "VARCHAR",
+        "handle_type",
+        "OUR_FIX/THEIR_FIX/RESEND/REVERSAL/IGNORE"
+      ],
+      [
+        "VARCHAR",
+        "handler",
+        "处理人账号"
+      ],
+      [
+        "DATETIME",
+        "handle_time",
+        "处理时间"
+      ],
+      [
+        "VARCHAR",
+        "conclusion",
+        "处理结论"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ],
+      [
+        "DATETIME",
+        "updated_at",
+        "更新时间"
+      ]
+    ],
+    "mip_recon_confirm": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "DATE",
+        "bill_date",
+        "业务日期（唯一）"
+      ],
+      [
+        "BIGINT",
+        "batch_id",
+        "对账批次ID"
+      ],
+      [
+        "TINYINT",
+        "confirm_result",
+        "1-对平 2-有差异已说明"
+      ],
+      [
+        "INT",
+        "diff_count",
+        "确认时差异笔数"
+      ],
+      [
+        "DECIMAL",
+        "diff_amount",
+        "确认时差异金额"
+      ],
+      [
+        "VARCHAR",
+        "confirmer",
+        "确认人账号"
+      ],
+      [
+        "DATETIME",
+        "confirm_time",
+        "确认时间"
+      ],
+      [
+        "VARCHAR",
+        "remark",
+        "确认说明"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ]
+    ],
+    "mip_resend_task": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "BIGINT",
+        "src_log_id",
+        "原失败流水ID"
+      ],
+      [
+        "VARCHAR",
+        "msg_type",
+        "报文类型（冗余）"
+      ],
+      [
+        "VARCHAR",
+        "trade_no",
+        "业务幂等号（冗余）"
+      ],
+      [
+        "VARCHAR",
+        "reason",
+        "失败原因快照"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "0-待核查 1-已核查 2-已重发 3-已放弃"
+      ],
+      [
+        "TINYINT",
+        "blocked",
+        "1-资金类被拦截"
+      ],
+      [
+        "INT",
+        "attempt_count",
+        "已重发次数"
+      ],
+      [
+        "BIGINT",
+        "last_log_id",
+        "最近一次重发流水ID"
+      ],
+      [
+        "VARCHAR",
+        "operator",
+        "发起人"
+      ],
+      [
+        "VARCHAR",
+        "checker",
+        "核查人"
+      ],
+      [
+        "VARCHAR",
+        "remark",
+        "处理说明"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ],
+      [
+        "DATETIME",
+        "checked_at",
+        "核查时间"
+      ],
+      [
+        "DATETIME",
+        "finished_at",
+        "结束时间"
+      ]
+    ],
+    "mip_reversal": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "reversal_no",
+        "撤销/冲正流水号（唯一）"
+      ],
+      [
+        "VARCHAR",
+        "orig_settle_no",
+        "原结算单号"
+      ],
+      [
+        "VARCHAR",
+        "orig_trade_no",
+        "原结算交易号"
+      ],
+      [
+        "VARCHAR",
+        "org_code",
+        "机构/院区编码"
+      ],
+      [
+        "VARCHAR",
+        "settle_type",
+        "OUTP-门诊 INP-住院"
+      ],
+      [
+        "DECIMAL",
+        "amount",
+        "冲正金额"
+      ],
+      [
+        "VARCHAR",
+        "reason",
+        "撤单原因"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "0-已受理 1-成功 2-失败"
+      ],
+      [
+        "BIGINT",
+        "req_log_id",
+        "撤销交易流水ID"
+      ],
+      [
+        "DATETIME",
+        "reversal_time",
+        "撤销完成时间"
+      ],
+      [
+        "VARCHAR",
+        "err_msg",
+        "失败原因"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ]
+    ],
+    "mip_dict_version": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "dict_type",
+        "DRUG/DIAG/MAT/IVD"
+      ],
+      [
+        "VARCHAR",
+        "version_no",
+        "版本号或批次号"
+      ],
+      [
+        "VARCHAR",
+        "source_code",
+        "1301/1302/1305/1306"
+      ],
+      [
+        "DATE",
+        "effective_date",
+        "生效日期"
+      ],
+      [
+        "INT",
+        "total_count",
+        "本版条目数"
+      ],
+      [
+        "INT",
+        "add_count",
+        "新增条数"
+      ],
+      [
+        "INT",
+        "change_count",
+        "变更条数"
+      ],
+      [
+        "INT",
+        "stop_count",
+        "停用条数"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "0-下载中 1-已生效 2-已作废"
+      ],
+      [
+        "DATETIME",
+        "applied_at",
+        "生效时间"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ]
+    ],
+    "mip_dict_change": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "BIGINT",
+        "version_id",
+        "所属版本ID"
+      ],
+      [
+        "VARCHAR",
+        "dict_type",
+        "DRUG/DIAG/MAT/IVD"
+      ],
+      [
+        "VARCHAR",
+        "medi_code",
+        "医保编码"
+      ],
+      [
+        "VARCHAR",
+        "medi_name",
+        "医保名称"
+      ],
+      [
+        "VARCHAR",
+        "change_type",
+        "ADD/UPDATE/STOP/RESTORE"
+      ],
+      [
+        "JSON",
+        "before_json",
+        "变更前快照"
+      ],
+      [
+        "JSON",
+        "after_json",
+        "变更后快照"
+      ],
+      [
+        "DATE",
+        "effective_date",
+        "生效日期"
+      ],
+      [
+        "DATETIME",
+        "changed_at",
+        "变更落地时间"
+      ]
+    ],
+    "mip_dict_sync_task": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "dict_type",
+        "DRUG/DIAG/MAT/IVD"
+      ],
+      [
+        "VARCHAR",
+        "source_code",
+        "下载交易码"
+      ],
+      [
+        "VARCHAR",
+        "trigger_type",
+        "MANUAL/SCHEDULE/RETRY"
+      ],
+      [
+        "TINYINT",
+        "success",
+        "0-失败 1-成功"
+      ],
+      [
+        "INT",
+        "row_count",
+        "写入/更新条数"
+      ],
+      [
+        "INT",
+        "cost_ms",
+        "耗时毫秒"
+      ],
+      [
+        "BIGINT",
+        "log_id",
+        "对应网关流水ID"
+      ],
+      [
+        "BIGINT",
+        "version_id",
+        "生成的版本ID"
+      ],
+      [
+        "VARCHAR",
+        "err_msg",
+        "失败原因"
+      ],
+      [
+        "DATETIME",
+        "started_at",
+        "开始时间"
+      ],
+      [
+        "DATETIME",
+        "finished_at",
+        "结束时间"
+      ]
+    ],
+    "mip_alert_event": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "BIGINT",
+        "rule_id",
+        "命中规则ID"
+      ],
+      [
+        "VARCHAR",
+        "rule_type",
+        "FAIL_RATE/FAIL_COUNT/AVG_COST"
+      ],
+      [
+        "DECIMAL",
+        "metric_value",
+        "命中时指标值"
+      ],
+      [
+        "DECIMAL",
+        "threshold",
+        "命中时阈值"
+      ],
+      [
+        "TINYINT",
+        "level",
+        "1-提示 2-警告 3-严重"
+      ],
+      [
+        "DATETIME",
+        "window_start",
+        "统计窗口开始"
+      ],
+      [
+        "DATETIME",
+        "window_end",
+        "统计窗口结束"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "0-未确认 1-已确认 2-已关闭"
+      ],
+      [
+        "VARCHAR",
+        "handler",
+        "处理人账号"
+      ],
+      [
+        "DATETIME",
+        "handle_time",
+        "处理时间"
+      ],
+      [
+        "VARCHAR",
+        "remark",
+        "处理说明"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "触发时间"
+      ]
+    ],
+    "mip_alert_notify": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "BIGINT",
+        "event_id",
+        "告警事件ID"
+      ],
+      [
+        "VARCHAR",
+        "channel",
+        "SMS/WECOM/MAIL"
+      ],
+      [
+        "VARCHAR",
+        "target",
+        "接收人/群/邮箱"
+      ],
+      [
+        "TINYINT",
+        "success",
+        "0-失败 1-成功"
+      ],
+      [
+        "VARCHAR",
+        "err_msg",
+        "失败原因"
+      ],
+      [
+        "DATETIME",
+        "sent_at",
+        "发送时间"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ]
+    ],
+    "mip_cert": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "cert_type",
+        "SIGN/CERT/MEDI_PUB/SUB_CA/ROOT_CA"
+      ],
+      [
+        "VARCHAR",
+        "subject",
+        "证书主体 DN"
+      ],
+      [
+        "VARCHAR",
+        "issuer",
+        "签发者 DN"
+      ],
+      [
+        "VARCHAR",
+        "serial_no",
+        "证书序列号（唯一）"
+      ],
+      [
+        "VARCHAR",
+        "key_alg",
+        "密钥算法（SM2）"
+      ],
+      [
+        "VARCHAR",
+        "sign_alg",
+        "签名算法（SM3withSM2）"
+      ],
+      [
+        "VARCHAR",
+        "fingerprint",
+        "SM3 指纹"
+      ],
+      [
+        "DATETIME",
+        "not_before",
+        "生效时间"
+      ],
+      [
+        "DATETIME",
+        "not_after",
+        "失效时间"
+      ],
+      [
+        "VARCHAR",
+        "file_path",
+        "证书文件路径"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "0-有效 1-即将到期 2-已过期 3-已吊销"
+      ],
+      [
+        "DATETIME",
+        "last_check_at",
+        "最近校验时间"
+      ],
+      [
+        "VARCHAR",
+        "remark",
+        "备注"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ],
+      [
+        "DATETIME",
+        "updated_at",
+        "更新时间"
+      ]
+    ],
+    "mip_key_rotate_log": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "BIGINT",
+        "cert_id",
+        "新证书ID"
+      ],
+      [
+        "VARCHAR",
+        "cert_type",
+        "证书用途"
+      ],
+      [
+        "VARCHAR",
+        "action",
+        "ROTATE/RENEW/REVOKE/IMPORT"
+      ],
+      [
+        "VARCHAR",
+        "old_serial",
+        "旧证书序列号"
+      ],
+      [
+        "VARCHAR",
+        "new_serial",
+        "新证书序列号"
+      ],
+      [
+        "VARCHAR",
+        "operator",
+        "操作人账号"
+      ],
+      [
+        "DATETIME",
+        "operate_time",
+        "操作时间"
+      ],
+      [
+        "VARCHAR",
+        "reason",
+        "轮换原因"
+      ],
+      [
+        "BIGINT",
+        "audit_log_id",
+        "对应审计记录ID"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ]
+    ],
+    "mip_org": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "org_code",
+        "院内机构/院区编码（唯一）"
+      ],
+      [
+        "VARCHAR",
+        "org_name",
+        "机构名称"
+      ],
+      [
+        "VARCHAR",
+        "medi_org_code",
+        "医保定点机构编码"
+      ],
+      [
+        "VARCHAR",
+        "parent_code",
+        "上级机构编码"
+      ],
+      [
+        "VARCHAR",
+        "org_level",
+        "HQ/BRANCH/CLINIC"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "1-启用 0-停用"
+      ],
+      [
+        "VARCHAR",
+        "remark",
+        "备注"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ],
+      [
+        "DATETIME",
+        "updated_at",
+        "更新时间"
+      ]
+    ],
+    "mip_dept": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "org_code",
+        "所属机构编码"
+      ],
+      [
+        "VARCHAR",
+        "dept_code",
+        "院内科室编码"
+      ],
+      [
+        "VARCHAR",
+        "dept_name",
+        "科室名称"
+      ],
+      [
+        "VARCHAR",
+        "medi_dept_code",
+        "医保科室编码"
+      ],
+      [
+        "VARCHAR",
+        "dept_type",
+        "OUTP/INP/OTHER"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "1-启用 0-停用"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ],
+      [
+        "DATETIME",
+        "updated_at",
+        "更新时间"
+      ]
+    ],
+    "mip_doctor": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "doctor_code",
+        "院内人员编码（唯一）"
+      ],
+      [
+        "VARCHAR",
+        "doctor_name",
+        "姓名"
+      ],
+      [
+        "VARCHAR",
+        "id_card_hash",
+        "身份证号 SM3 摘要"
+      ],
+      [
+        "VARCHAR",
+        "title_code",
+        "职称码"
+      ],
+      [
+        "VARCHAR",
+        "practice_no",
+        "执业证书编号"
+      ],
+      [
+        "VARCHAR",
+        "medi_doctor_code",
+        "医保备案编码"
+      ],
+      [
+        "VARCHAR",
+        "dept_code",
+        "所属科室编码"
+      ],
+      [
+        "VARCHAR",
+        "org_code",
+        "所属机构编码"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "1-启用 0-停用"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ],
+      [
+        "DATETIME",
+        "updated_at",
+        "更新时间"
+      ]
+    ],
+    "mip_msg_template": [
+      [
+        "BIGINT",
+        "id",
+        "主键ID"
+      ],
+      [
+        "VARCHAR",
+        "msg_type",
+        "报文类型（交易编号）"
+      ],
+      [
+        "VARCHAR",
+        "version",
+        "接口规范版本"
+      ],
+      [
+        "JSON",
+        "schema_json",
+        "字段结构与必填约束"
+      ],
+      [
+        "DATE",
+        "effective_date",
+        "生效日期"
+      ],
+      [
+        "TINYINT",
+        "status",
+        "0-草稿 1-生效 2-停用"
+      ],
+      [
+        "VARCHAR",
+        "remark",
+        "备注"
+      ],
+      [
+        "DATETIME",
+        "created_at",
+        "创建时间"
+      ],
+      [
+        "DATETIME",
+        "updated_at",
+        "更新时间"
+      ]
+    ]
+  },
+  "edges": [
+    [
+      "mip_audit_log",
+      "username → username",
+      "mip_sys_user",
+      "||--o{",
+      "同名字段关联，库中无外键；取不到登录态时记 anonymous"
+    ],
+    [
+      "mip_settle_detail",
+      "order_id → id",
+      "mip_settle_order",
+      "}o--||",
+      "明细按结算单聚合；settle_no 另做冗余直查"
+    ],
+    [
+      "mip_settle_order",
+      "req_log_id → id",
+      "mip_gateway_log",
+      "}o--||",
+      "结算单回挂发起它的那笔交易流水"
+    ],
+    [
+      "mip_idempotent",
+      "log_id → id",
+      "mip_gateway_log",
+      "}o--||",
+      "幂等键指向首笔落库流水"
+    ],
+    [
+      "mip_recon_detail",
+      "batch_id → id",
+      "mip_recon_batch",
+      "}o--||",
+      "局端明细按批次导入"
+    ],
+    [
+      "mip_recon_diff",
+      "batch_id → id",
+      "mip_recon_batch",
+      "}o--||",
+      "差异由批次比对产生"
+    ],
+    [
+      "mip_recon_diff",
+      "settle_no → settle_no",
+      "mip_settle_order",
+      "}o--||",
+      "差异回挂我方结算单；局端独有时为空"
+    ],
+    [
+      "mip_recon_confirm",
+      "batch_id → id",
+      "mip_recon_batch",
+      "}o--||",
+      "一天一次确认，挂当日批次"
+    ],
+    [
+      "mip_resend_task",
+      "src_log_id → id",
+      "mip_gateway_log",
+      "}o--||",
+      "补偿任务由失败流水派生"
+    ],
+    [
+      "mip_reversal",
+      "orig_settle_no → settle_no",
+      "mip_settle_order",
+      "}o--||",
+      "冲正必须指向原结算单"
+    ],
+    [
+      "mip_dict_change",
+      "version_id → id",
+      "mip_dict_version",
+      "}o--||",
+      "变更流水归属于某个版本"
+    ],
+    [
+      "mip_dict_sync_task",
+      "version_id → id",
+      "mip_dict_version",
+      "}o--||",
+      "一次同步生成一个版本"
+    ],
+    [
+      "mip_dict_change",
+      "medi_code → medi_code",
+      "mip_dict_cache",
+      "}o--||",
+      "变更按医保编码对照当前快照；快照里可能还没有"
+    ],
+    [
+      "mip_alert_event",
+      "rule_id → id",
+      "mip_alert_rule",
+      "}o--||",
+      "事件由规则命中产生"
+    ],
+    [
+      "mip_alert_notify",
+      "event_id → id",
+      "mip_alert_event",
+      "}o--||",
+      "一个事件可多渠道通知"
+    ],
+    [
+      "mip_key_rotate_log",
+      "cert_id → id",
+      "mip_cert",
+      "}o--||",
+      "轮换记录指向新证书"
+    ],
+    [
+      "mip_dept",
+      "org_code → org_code",
+      "mip_org",
+      "}o--||",
+      "科室挂在机构下"
+    ]
+  ],
+  "poly": [
+    [
+      "mip_audit_log",
+      [
+        "target",
+        "多态：RESEND→交易号 / DICT_*→dictType+hisCode / ALERT_RULE→ruleType / RECON_EXPORT→日期"
+      ]
+    ]
+  ],
+  "domains": [
+    {
+      "n": 1,
+      "title": "交易网关",
+      "tables": 1,
+      "edges": 0,
+      "proven": 0,
+      "ctx": 0,
+      "all": "erDiagram\n  mip_gateway_log[\"前置机网关日志 · mip_gateway_log\"] {\n    BIGINT id \"主键ID（雪花）\"\n    VARCHAR msg_type \"报文类型/交易编号\"\n    VARCHAR trade_no \"业务幂等号，取不到记 -\"\n    TINYINT success \"0-失败 1-成功\"\n    INT cost_ms \"上游耗时ms\"\n    MEDIUMTEXT request_body \"请求业务明文\"\n    MEDIUMTEXT request_raw \"请求密文信封\"\n    MEDIUMTEXT response_body \"回执业务明文\"\n    MEDIUMTEXT response_raw \"回执密文信封\"\n    VARCHAR err_msg \"失败原因\"\n    DATETIME created_at \"落库时间\"\n  }",
+      "kept": "erDiagram\n  mip_gateway_log[\"前置机网关日志 · mip_gateway_log\"] {\n    BIGINT id \"主键ID（雪花）\"\n    VARCHAR msg_type \"报文类型/交易编号\"\n    VARCHAR trade_no \"业务幂等号，取不到记 -\"\n    TINYINT success \"0-失败 1-成功\"\n    INT cost_ms \"上游耗时ms\"\n    MEDIUMTEXT request_body \"请求业务明文\"\n    MEDIUMTEXT request_raw \"请求密文信封\"\n    MEDIUMTEXT response_body \"回执业务明文\"\n    MEDIUMTEXT response_raw \"回执密文信封\"\n    VARCHAR err_msg \"失败原因\"\n    DATETIME created_at \"落库时间\"\n  }"
+    },
+    {
+      "n": 2,
+      "title": "管理后台与审计",
+      "tables": 2,
+      "edges": 1,
+      "proven": 1,
+      "ctx": 0,
+      "all": "erDiagram\n  mip_sys_user[\"前置机管理用户 · mip_sys_user\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR username \"登录账号（唯一）\"\n    VARCHAR password \"BCrypt哈希\"\n    VARCHAR real_name \"姓名\"\n    VARCHAR role_code \"角色编码，当前只有ADMIN\"\n    TINYINT status \"1-启用 0-禁用\"\n    DATETIME last_login_time \"最近登录时间\"\n    VARCHAR last_login_ip \"最近登录IP\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_audit_log[\"操作审计日志 · mip_audit_log\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR username \"操作人账号\"\n    VARCHAR action \"LOGIN/RESEND/DICT_* 等\"\n    VARCHAR target \"多态操作对象\"\n    VARCHAR detail \"操作详情\"\n    VARCHAR ip \"来源IP\"\n    DATETIME created_at \"操作时间\"\n  }\n  mip_sys_user ||--o{ mip_audit_log : \"username → username [同名字段关联，库中无外键；取不到登录态时记 anonymous]\"",
+      "kept": "erDiagram\n  mip_sys_user[\"前置机管理用户 · mip_sys_user\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR username \"登录账号（唯一）\"\n    VARCHAR password \"BCrypt哈希\"\n    VARCHAR real_name \"姓名\"\n    VARCHAR role_code \"角色编码，当前只有ADMIN\"\n    TINYINT status \"1-启用 0-禁用\"\n    DATETIME last_login_time \"最近登录时间\"\n    VARCHAR last_login_ip \"最近登录IP\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_audit_log[\"操作审计日志 · mip_audit_log\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR username \"操作人账号\"\n    VARCHAR action \"LOGIN/RESEND/DICT_* 等\"\n    VARCHAR target \"多态操作对象\"\n    VARCHAR detail \"操作详情\"\n    VARCHAR ip \"来源IP\"\n    DATETIME created_at \"操作时间\"\n  }\n  mip_sys_user ||--o{ mip_audit_log : \"username → username [同名字段关联，库中无外键；取不到登录态时记 anonymous]\""
+    },
+    {
+      "n": 3,
+      "title": "基础配置",
+      "tables": 2,
+      "edges": 0,
+      "proven": 0,
+      "ctx": 0,
+      "all": "erDiagram\n  mip_dict_cache[\"医保目录缓存 · mip_dict_cache\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR dict_type \"DRUG/DIAG/MAT/IVD\"\n    VARCHAR his_code \"院内编码\"\n    VARCHAR his_name \"院内名称\"\n    VARCHAR medi_code \"医保编码\"\n    VARCHAR medi_name \"医保名称\"\n    TINYINT match_status \"0-未匹配 1-已匹配\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_alert_rule[\"告警规则 · mip_alert_rule\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR rule_type \"FAIL_RATE/FAIL_COUNT/AVG_COST\"\n    DECIMAL threshold \"阈值\"\n    TINYINT enabled \"1-启用 0-停用\"\n    VARCHAR remark \"规则说明\"\n    DATETIME created_at \"创建时间\"\n  }",
+      "kept": "erDiagram\n  mip_dict_cache[\"医保目录缓存 · mip_dict_cache\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR dict_type \"DRUG/DIAG/MAT/IVD\"\n    VARCHAR his_code \"院内编码\"\n    VARCHAR his_name \"院内名称\"\n    VARCHAR medi_code \"医保编码\"\n    VARCHAR medi_name \"医保名称\"\n    TINYINT match_status \"0-未匹配 1-已匹配\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_alert_rule[\"告警规则 · mip_alert_rule\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR rule_type \"FAIL_RATE/FAIL_COUNT/AVG_COST\"\n    DECIMAL threshold \"阈值\"\n    TINYINT enabled \"1-启用 0-停用\"\n    VARCHAR remark \"规则说明\"\n    DATETIME created_at \"创建时间\"\n  }"
+    },
+    {
+      "n": 4,
+      "title": "交易与单据",
+      "tables": 3,
+      "edges": 1,
+      "proven": 0,
+      "ctx": 1,
+      "all": "erDiagram\n  mip_idempotent[\"交易幂等键 · mip_idempotent\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR msg_type \"报文类型（交易编号）\"\n    VARCHAR trade_no \"业务幂等号（HIS 传入）\"\n    TINYINT state \"0-处理中 1-成功 2-失败 3-已撤销\"\n    BIGINT log_id \"首笔落库的流水ID\"\n    DATETIME first_seen \"首次受理时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_settle_order[\"医保结算单 · mip_settle_order\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR settle_no \"医保结算单号（唯一）\"\n    VARCHAR his_settle_no \"HIS 结算流水号\"\n    VARCHAR org_code \"机构/院区编码\"\n    VARCHAR visit_no \"就诊号\"\n    VARCHAR patient_id \"患者主索引\"\n    VARCHAR patient_name \"患者姓名\"\n    VARCHAR id_card_mask \"身份证掩码\"\n    VARCHAR settle_type \"OUTP-门诊 INP-住院\"\n    VARCHAR med_type \"医疗类别码\"\n    DECIMAL total_amount \"医疗总费用\"\n    DECIMAL fund_pay \"统筹基金支付\"\n    DECIMAL acct_pay \"个人账户支付\"\n    DECIMAL cash_pay \"个人现金支付\"\n    DECIMAL self_pay \"自费+自付合计\"\n    TINYINT status \"0-已受理 1-成功 2-已撤销 3-已退费\"\n    BIGINT req_log_id \"发起结算的流水ID\"\n    DATETIME settle_time \"结算完成时间\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_settle_detail[\"结算费用明细 · mip_settle_detail\"] {\n    BIGINT id \"主键ID\"\n    BIGINT order_id \"所属结算单ID\"\n    VARCHAR settle_no \"结算单号（冗余）\"\n    INT item_seq \"明细序号\"\n    VARCHAR item_type \"DRUG/DIAG/MAT/IVD/OTHER\"\n    VARCHAR his_code \"院内项目编码\"\n    VARCHAR his_name \"院内项目名称\"\n    VARCHAR medi_code \"医保项目编码\"\n    VARCHAR medi_name \"医保项目名称\"\n    VARCHAR spec \"规格\"\n    VARCHAR unit \"单位\"\n    DECIMAL qty \"数量\"\n    DECIMAL price \"单价\"\n    DECIMAL amount \"金额\"\n    DECIMAL self_pay_ratio \"自付比例\"\n    DECIMAL fund_pay \"本明细基金支付\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_gateway_log[\"前置机网关日志 · mip_gateway_log\"] {\n    BIGINT id \"主键ID（雪花）\"\n  }\n  mip_settle_order }o--|| mip_settle_detail : \"order_id → id [明细按结算单聚合；settle_no 另做冗余直查]\"\n  mip_gateway_log }o--|| mip_settle_order : \"req_log_id → id [结算单回挂发起它的那笔交易流水]\"\n  mip_gateway_log }o--|| mip_idempotent : \"log_id → id [幂等键指向首笔落库流水]\"",
+      "kept": "erDiagram\n  mip_idempotent[\"交易幂等键 · mip_idempotent\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR msg_type \"报文类型（交易编号）\"\n    VARCHAR trade_no \"业务幂等号（HIS 传入）\"\n    TINYINT state \"0-处理中 1-成功 2-失败 3-已撤销\"\n    BIGINT log_id \"首笔落库的流水ID\"\n    DATETIME first_seen \"首次受理时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_settle_order[\"医保结算单 · mip_settle_order\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR settle_no \"医保结算单号（唯一）\"\n    VARCHAR his_settle_no \"HIS 结算流水号\"\n    VARCHAR org_code \"机构/院区编码\"\n    VARCHAR visit_no \"就诊号\"\n    VARCHAR patient_id \"患者主索引\"\n    VARCHAR patient_name \"患者姓名\"\n    VARCHAR id_card_mask \"身份证掩码\"\n    VARCHAR settle_type \"OUTP-门诊 INP-住院\"\n    VARCHAR med_type \"医疗类别码\"\n    DECIMAL total_amount \"医疗总费用\"\n    DECIMAL fund_pay \"统筹基金支付\"\n    DECIMAL acct_pay \"个人账户支付\"\n    DECIMAL cash_pay \"个人现金支付\"\n    DECIMAL self_pay \"自费+自付合计\"\n    TINYINT status \"0-已受理 1-成功 2-已撤销 3-已退费\"\n    BIGINT req_log_id \"发起结算的流水ID\"\n    DATETIME settle_time \"结算完成时间\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_settle_detail[\"结算费用明细 · mip_settle_detail\"] {\n    BIGINT id \"主键ID\"\n    BIGINT order_id \"所属结算单ID\"\n    VARCHAR settle_no \"结算单号（冗余）\"\n    INT item_seq \"明细序号\"\n    VARCHAR item_type \"DRUG/DIAG/MAT/IVD/OTHER\"\n    VARCHAR his_code \"院内项目编码\"\n    VARCHAR his_name \"院内项目名称\"\n    VARCHAR medi_code \"医保项目编码\"\n    VARCHAR medi_name \"医保项目名称\"\n    VARCHAR spec \"规格\"\n    VARCHAR unit \"单位\"\n    DECIMAL qty \"数量\"\n    DECIMAL price \"单价\"\n    DECIMAL amount \"金额\"\n    DECIMAL self_pay_ratio \"自付比例\"\n    DECIMAL fund_pay \"本明细基金支付\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_gateway_log[\"前置机网关日志 · mip_gateway_log\"] {\n    BIGINT id \"主键ID（雪花）\"\n  }"
+    },
+    {
+      "n": 5,
+      "title": "对账",
+      "tables": 4,
+      "edges": 3,
+      "proven": 0,
+      "ctx": 1,
+      "all": "erDiagram\n  mip_recon_batch[\"对账批次 · mip_recon_batch\"] {\n    BIGINT id \"主键ID\"\n    DATE bill_date \"业务日期\"\n    VARCHAR source \"MEDI-局端文件 OURS-我方汇总\"\n    VARCHAR file_name \"局端对账文件名\"\n    VARCHAR file_md5 \"文件MD5，防重复导入\"\n    INT medi_count \"局端笔数\"\n    DECIMAL medi_amount \"局端金额合计\"\n    INT our_count \"我方笔数\"\n    DECIMAL our_amount \"我方金额合计\"\n    INT diff_count \"差异笔数\"\n    TINYINT status \"0-待对账 1-对平 2-有差异 3-已确认\"\n    DATETIME fetched_at \"文件获取时间\"\n    DATETIME finished_at \"对账完成时间\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_recon_detail[\"局端对账明细 · mip_recon_detail\"] {\n    BIGINT id \"主键ID\"\n    BIGINT batch_id \"所属批次ID\"\n    DATE bill_date \"业务日期\"\n    INT row_no \"文件行号\"\n    VARCHAR settle_no \"医保结算单号\"\n    VARCHAR trade_no \"交易号\"\n    DECIMAL total_amount \"医疗总费用\"\n    DECIMAL fund_pay \"统筹基金支付\"\n    DECIMAL acct_pay \"个人账户支付\"\n    DECIMAL cash_pay \"个人现金支付\"\n    DATETIME settle_time \"局端结算时间\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_recon_diff[\"对账差异 · mip_recon_diff\"] {\n    BIGINT id \"主键ID\"\n    BIGINT batch_id \"所属批次ID\"\n    DATE bill_date \"业务日期\"\n    VARCHAR settle_no \"结算单号\"\n    VARCHAR diff_type \"OUR_ONLY/THEIR_ONLY/AMOUNT/STATUS\"\n    DECIMAL our_amount \"我方金额\"\n    DECIMAL their_amount \"局端金额\"\n    DECIMAL diff_amount \"差额（我方-局端）\"\n    BIGINT our_log_id \"我方结算流水ID\"\n    TINYINT handle_status \"0-待处理 1-处理中 2-已处理 3-挂账\"\n    VARCHAR handle_type \"OUR_FIX/THEIR_FIX/RESEND/REVERSAL/IGNORE\"\n    VARCHAR handler \"处理人账号\"\n    DATETIME handle_time \"处理时间\"\n    VARCHAR conclusion \"处理结论\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_recon_confirm[\"对账确认 · mip_recon_confirm\"] {\n    BIGINT id \"主键ID\"\n    DATE bill_date \"业务日期（唯一）\"\n    BIGINT batch_id \"对账批次ID\"\n    TINYINT confirm_result \"1-对平 2-有差异已说明\"\n    INT diff_count \"确认时差异笔数\"\n    DECIMAL diff_amount \"确认时差异金额\"\n    VARCHAR confirmer \"确认人账号\"\n    DATETIME confirm_time \"确认时间\"\n    VARCHAR remark \"确认说明\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_settle_order[\"医保结算单 · mip_settle_order\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR settle_no \"医保结算单号（唯一）\"\n  }\n  mip_recon_batch }o--|| mip_recon_detail : \"batch_id → id [局端明细按批次导入]\"\n  mip_recon_batch }o--|| mip_recon_diff : \"batch_id → id [差异由批次比对产生]\"\n  mip_recon_batch }o--|| mip_recon_confirm : \"batch_id → id [一天一次确认，挂当日批次]\"\n  mip_settle_order }o--|| mip_recon_diff : \"settle_no → settle_no [差异回挂我方结算单；局端独有时为空]\"",
+      "kept": "erDiagram\n  mip_recon_batch[\"对账批次 · mip_recon_batch\"] {\n    BIGINT id \"主键ID\"\n    DATE bill_date \"业务日期\"\n    VARCHAR source \"MEDI-局端文件 OURS-我方汇总\"\n    VARCHAR file_name \"局端对账文件名\"\n    VARCHAR file_md5 \"文件MD5，防重复导入\"\n    INT medi_count \"局端笔数\"\n    DECIMAL medi_amount \"局端金额合计\"\n    INT our_count \"我方笔数\"\n    DECIMAL our_amount \"我方金额合计\"\n    INT diff_count \"差异笔数\"\n    TINYINT status \"0-待对账 1-对平 2-有差异 3-已确认\"\n    DATETIME fetched_at \"文件获取时间\"\n    DATETIME finished_at \"对账完成时间\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_recon_detail[\"局端对账明细 · mip_recon_detail\"] {\n    BIGINT id \"主键ID\"\n    BIGINT batch_id \"所属批次ID\"\n    DATE bill_date \"业务日期\"\n    INT row_no \"文件行号\"\n    VARCHAR settle_no \"医保结算单号\"\n    VARCHAR trade_no \"交易号\"\n    DECIMAL total_amount \"医疗总费用\"\n    DECIMAL fund_pay \"统筹基金支付\"\n    DECIMAL acct_pay \"个人账户支付\"\n    DECIMAL cash_pay \"个人现金支付\"\n    DATETIME settle_time \"局端结算时间\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_recon_diff[\"对账差异 · mip_recon_diff\"] {\n    BIGINT id \"主键ID\"\n    BIGINT batch_id \"所属批次ID\"\n    DATE bill_date \"业务日期\"\n    VARCHAR settle_no \"结算单号\"\n    VARCHAR diff_type \"OUR_ONLY/THEIR_ONLY/AMOUNT/STATUS\"\n    DECIMAL our_amount \"我方金额\"\n    DECIMAL their_amount \"局端金额\"\n    DECIMAL diff_amount \"差额（我方-局端）\"\n    BIGINT our_log_id \"我方结算流水ID\"\n    TINYINT handle_status \"0-待处理 1-处理中 2-已处理 3-挂账\"\n    VARCHAR handle_type \"OUR_FIX/THEIR_FIX/RESEND/REVERSAL/IGNORE\"\n    VARCHAR handler \"处理人账号\"\n    DATETIME handle_time \"处理时间\"\n    VARCHAR conclusion \"处理结论\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_recon_confirm[\"对账确认 · mip_recon_confirm\"] {\n    BIGINT id \"主键ID\"\n    DATE bill_date \"业务日期（唯一）\"\n    BIGINT batch_id \"对账批次ID\"\n    TINYINT confirm_result \"1-对平 2-有差异已说明\"\n    INT diff_count \"确认时差异笔数\"\n    DECIMAL diff_amount \"确认时差异金额\"\n    VARCHAR confirmer \"确认人账号\"\n    DATETIME confirm_time \"确认时间\"\n    VARCHAR remark \"确认说明\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_settle_order[\"医保结算单 · mip_settle_order\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR settle_no \"医保结算单号（唯一）\"\n  }"
+    },
+    {
+      "n": 6,
+      "title": "补偿",
+      "tables": 2,
+      "edges": 0,
+      "proven": 0,
+      "ctx": 2,
+      "all": "erDiagram\n  mip_resend_task[\"重发补偿任务 · mip_resend_task\"] {\n    BIGINT id \"主键ID\"\n    BIGINT src_log_id \"原失败流水ID\"\n    VARCHAR msg_type \"报文类型（冗余）\"\n    VARCHAR trade_no \"业务幂等号（冗余）\"\n    VARCHAR reason \"失败原因快照\"\n    TINYINT status \"0-待核查 1-已核查 2-已重发 3-已放弃\"\n    TINYINT blocked \"1-资金类被拦截\"\n    INT attempt_count \"已重发次数\"\n    BIGINT last_log_id \"最近一次重发流水ID\"\n    VARCHAR operator \"发起人\"\n    VARCHAR checker \"核查人\"\n    VARCHAR remark \"处理说明\"\n    DATETIME created_at \"创建时间\"\n    DATETIME checked_at \"核查时间\"\n    DATETIME finished_at \"结束时间\"\n  }\n  mip_reversal[\"冲正撤销记录 · mip_reversal\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR reversal_no \"撤销/冲正流水号（唯一）\"\n    VARCHAR orig_settle_no \"原结算单号\"\n    VARCHAR orig_trade_no \"原结算交易号\"\n    VARCHAR org_code \"机构/院区编码\"\n    VARCHAR settle_type \"OUTP-门诊 INP-住院\"\n    DECIMAL amount \"冲正金额\"\n    VARCHAR reason \"撤单原因\"\n    TINYINT status \"0-已受理 1-成功 2-失败\"\n    BIGINT req_log_id \"撤销交易流水ID\"\n    DATETIME reversal_time \"撤销完成时间\"\n    VARCHAR err_msg \"失败原因\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_gateway_log[\"前置机网关日志 · mip_gateway_log\"] {\n    BIGINT id \"主键ID（雪花）\"\n  }\n  mip_settle_order[\"医保结算单 · mip_settle_order\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR settle_no \"医保结算单号（唯一）\"\n  }\n  mip_gateway_log }o--|| mip_resend_task : \"src_log_id → id [补偿任务由失败流水派生]\"\n  mip_settle_order }o--|| mip_reversal : \"orig_settle_no → settle_no [冲正必须指向原结算单]\"",
+      "kept": "erDiagram\n  mip_resend_task[\"重发补偿任务 · mip_resend_task\"] {\n    BIGINT id \"主键ID\"\n    BIGINT src_log_id \"原失败流水ID\"\n    VARCHAR msg_type \"报文类型（冗余）\"\n    VARCHAR trade_no \"业务幂等号（冗余）\"\n    VARCHAR reason \"失败原因快照\"\n    TINYINT status \"0-待核查 1-已核查 2-已重发 3-已放弃\"\n    TINYINT blocked \"1-资金类被拦截\"\n    INT attempt_count \"已重发次数\"\n    BIGINT last_log_id \"最近一次重发流水ID\"\n    VARCHAR operator \"发起人\"\n    VARCHAR checker \"核查人\"\n    VARCHAR remark \"处理说明\"\n    DATETIME created_at \"创建时间\"\n    DATETIME checked_at \"核查时间\"\n    DATETIME finished_at \"结束时间\"\n  }\n  mip_reversal[\"冲正撤销记录 · mip_reversal\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR reversal_no \"撤销/冲正流水号（唯一）\"\n    VARCHAR orig_settle_no \"原结算单号\"\n    VARCHAR orig_trade_no \"原结算交易号\"\n    VARCHAR org_code \"机构/院区编码\"\n    VARCHAR settle_type \"OUTP-门诊 INP-住院\"\n    DECIMAL amount \"冲正金额\"\n    VARCHAR reason \"撤单原因\"\n    TINYINT status \"0-已受理 1-成功 2-失败\"\n    BIGINT req_log_id \"撤销交易流水ID\"\n    DATETIME reversal_time \"撤销完成时间\"\n    VARCHAR err_msg \"失败原因\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_gateway_log[\"前置机网关日志 · mip_gateway_log\"] {\n    BIGINT id \"主键ID（雪花）\"\n  }\n  mip_settle_order[\"医保结算单 · mip_settle_order\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR settle_no \"医保结算单号（唯一）\"\n  }"
+    },
+    {
+      "n": 7,
+      "title": "目录版本与告警事件",
+      "tables": 5,
+      "edges": 3,
+      "proven": 0,
+      "ctx": 2,
+      "all": "erDiagram\n  mip_dict_version[\"医保目录版本 · mip_dict_version\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR dict_type \"DRUG/DIAG/MAT/IVD\"\n    VARCHAR version_no \"版本号或批次号\"\n    VARCHAR source_code \"1301/1302/1305/1306\"\n    DATE effective_date \"生效日期\"\n    INT total_count \"本版条目数\"\n    INT add_count \"新增条数\"\n    INT change_count \"变更条数\"\n    INT stop_count \"停用条数\"\n    TINYINT status \"0-下载中 1-已生效 2-已作废\"\n    DATETIME applied_at \"生效时间\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_dict_change[\"目录变更流水 · mip_dict_change\"] {\n    BIGINT id \"主键ID\"\n    BIGINT version_id \"所属版本ID\"\n    VARCHAR dict_type \"DRUG/DIAG/MAT/IVD\"\n    VARCHAR medi_code \"医保编码\"\n    VARCHAR medi_name \"医保名称\"\n    VARCHAR change_type \"ADD/UPDATE/STOP/RESTORE\"\n    JSON before_json \"变更前快照\"\n    JSON after_json \"变更后快照\"\n    DATE effective_date \"生效日期\"\n    DATETIME changed_at \"变更落地时间\"\n  }\n  mip_dict_sync_task[\"目录同步任务 · mip_dict_sync_task\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR dict_type \"DRUG/DIAG/MAT/IVD\"\n    VARCHAR source_code \"下载交易码\"\n    VARCHAR trigger_type \"MANUAL/SCHEDULE/RETRY\"\n    TINYINT success \"0-失败 1-成功\"\n    INT row_count \"写入/更新条数\"\n    INT cost_ms \"耗时毫秒\"\n    BIGINT log_id \"对应网关流水ID\"\n    BIGINT version_id \"生成的版本ID\"\n    VARCHAR err_msg \"失败原因\"\n    DATETIME started_at \"开始时间\"\n    DATETIME finished_at \"结束时间\"\n  }\n  mip_alert_event[\"告警事件 · mip_alert_event\"] {\n    BIGINT id \"主键ID\"\n    BIGINT rule_id \"命中规则ID\"\n    VARCHAR rule_type \"FAIL_RATE/FAIL_COUNT/AVG_COST\"\n    DECIMAL metric_value \"命中时指标值\"\n    DECIMAL threshold \"命中时阈值\"\n    TINYINT level \"1-提示 2-警告 3-严重\"\n    DATETIME window_start \"统计窗口开始\"\n    DATETIME window_end \"统计窗口结束\"\n    TINYINT status \"0-未确认 1-已确认 2-已关闭\"\n    VARCHAR handler \"处理人账号\"\n    DATETIME handle_time \"处理时间\"\n    VARCHAR remark \"处理说明\"\n    DATETIME created_at \"触发时间\"\n  }\n  mip_alert_notify[\"告警通知记录 · mip_alert_notify\"] {\n    BIGINT id \"主键ID\"\n    BIGINT event_id \"告警事件ID\"\n    VARCHAR channel \"SMS/WECOM/MAIL\"\n    VARCHAR target \"接收人/群/邮箱\"\n    TINYINT success \"0-失败 1-成功\"\n    VARCHAR err_msg \"失败原因\"\n    DATETIME sent_at \"发送时间\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_dict_cache[\"医保目录缓存 · mip_dict_cache\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR medi_code \"医保编码\"\n  }\n  mip_alert_rule[\"告警规则 · mip_alert_rule\"] {\n    BIGINT id \"主键ID\"\n  }\n  mip_dict_version }o--|| mip_dict_change : \"version_id → id [变更流水归属于某个版本]\"\n  mip_dict_version }o--|| mip_dict_sync_task : \"version_id → id [一次同步生成一个版本]\"\n  mip_alert_event }o--|| mip_alert_notify : \"event_id → id [一个事件可多渠道通知]\"\n  mip_dict_cache }o--|| mip_dict_change : \"medi_code → medi_code [变更按医保编码对照当前快照；快照里可能还没有]\"\n  mip_alert_rule }o--|| mip_alert_event : \"rule_id → id [事件由规则命中产生]\"",
+      "kept": "erDiagram\n  mip_dict_version[\"医保目录版本 · mip_dict_version\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR dict_type \"DRUG/DIAG/MAT/IVD\"\n    VARCHAR version_no \"版本号或批次号\"\n    VARCHAR source_code \"1301/1302/1305/1306\"\n    DATE effective_date \"生效日期\"\n    INT total_count \"本版条目数\"\n    INT add_count \"新增条数\"\n    INT change_count \"变更条数\"\n    INT stop_count \"停用条数\"\n    TINYINT status \"0-下载中 1-已生效 2-已作废\"\n    DATETIME applied_at \"生效时间\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_dict_change[\"目录变更流水 · mip_dict_change\"] {\n    BIGINT id \"主键ID\"\n    BIGINT version_id \"所属版本ID\"\n    VARCHAR dict_type \"DRUG/DIAG/MAT/IVD\"\n    VARCHAR medi_code \"医保编码\"\n    VARCHAR medi_name \"医保名称\"\n    VARCHAR change_type \"ADD/UPDATE/STOP/RESTORE\"\n    JSON before_json \"变更前快照\"\n    JSON after_json \"变更后快照\"\n    DATE effective_date \"生效日期\"\n    DATETIME changed_at \"变更落地时间\"\n  }\n  mip_dict_sync_task[\"目录同步任务 · mip_dict_sync_task\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR dict_type \"DRUG/DIAG/MAT/IVD\"\n    VARCHAR source_code \"下载交易码\"\n    VARCHAR trigger_type \"MANUAL/SCHEDULE/RETRY\"\n    TINYINT success \"0-失败 1-成功\"\n    INT row_count \"写入/更新条数\"\n    INT cost_ms \"耗时毫秒\"\n    BIGINT log_id \"对应网关流水ID\"\n    BIGINT version_id \"生成的版本ID\"\n    VARCHAR err_msg \"失败原因\"\n    DATETIME started_at \"开始时间\"\n    DATETIME finished_at \"结束时间\"\n  }\n  mip_alert_event[\"告警事件 · mip_alert_event\"] {\n    BIGINT id \"主键ID\"\n    BIGINT rule_id \"命中规则ID\"\n    VARCHAR rule_type \"FAIL_RATE/FAIL_COUNT/AVG_COST\"\n    DECIMAL metric_value \"命中时指标值\"\n    DECIMAL threshold \"命中时阈值\"\n    TINYINT level \"1-提示 2-警告 3-严重\"\n    DATETIME window_start \"统计窗口开始\"\n    DATETIME window_end \"统计窗口结束\"\n    TINYINT status \"0-未确认 1-已确认 2-已关闭\"\n    VARCHAR handler \"处理人账号\"\n    DATETIME handle_time \"处理时间\"\n    VARCHAR remark \"处理说明\"\n    DATETIME created_at \"触发时间\"\n  }\n  mip_alert_notify[\"告警通知记录 · mip_alert_notify\"] {\n    BIGINT id \"主键ID\"\n    BIGINT event_id \"告警事件ID\"\n    VARCHAR channel \"SMS/WECOM/MAIL\"\n    VARCHAR target \"接收人/群/邮箱\"\n    TINYINT success \"0-失败 1-成功\"\n    VARCHAR err_msg \"失败原因\"\n    DATETIME sent_at \"发送时间\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_dict_cache[\"医保目录缓存 · mip_dict_cache\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR medi_code \"医保编码\"\n  }\n  mip_alert_rule[\"告警规则 · mip_alert_rule\"] {\n    BIGINT id \"主键ID\"\n  }"
+    },
+    {
+      "n": 8,
+      "title": "证书与主数据",
+      "tables": 6,
+      "edges": 2,
+      "proven": 0,
+      "ctx": 0,
+      "all": "erDiagram\n  mip_cert[\"证书台账 · mip_cert\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR cert_type \"SIGN/CERT/MEDI_PUB/SUB_CA/ROOT_CA\"\n    VARCHAR subject \"证书主体 DN\"\n    VARCHAR issuer \"签发者 DN\"\n    VARCHAR serial_no \"证书序列号（唯一）\"\n    VARCHAR key_alg \"密钥算法（SM2）\"\n    VARCHAR sign_alg \"签名算法（SM3withSM2）\"\n    VARCHAR fingerprint \"SM3 指纹\"\n    DATETIME not_before \"生效时间\"\n    DATETIME not_after \"失效时间\"\n    VARCHAR file_path \"证书文件路径\"\n    TINYINT status \"0-有效 1-即将到期 2-已过期 3-已吊销\"\n    DATETIME last_check_at \"最近校验时间\"\n    VARCHAR remark \"备注\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_key_rotate_log[\"密钥轮换记录 · mip_key_rotate_log\"] {\n    BIGINT id \"主键ID\"\n    BIGINT cert_id \"新证书ID\"\n    VARCHAR cert_type \"证书用途\"\n    VARCHAR action \"ROTATE/RENEW/REVOKE/IMPORT\"\n    VARCHAR old_serial \"旧证书序列号\"\n    VARCHAR new_serial \"新证书序列号\"\n    VARCHAR operator \"操作人账号\"\n    DATETIME operate_time \"操作时间\"\n    VARCHAR reason \"轮换原因\"\n    BIGINT audit_log_id \"对应审计记录ID\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_org[\"定点机构 · mip_org\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR org_code \"院内机构/院区编码（唯一）\"\n    VARCHAR org_name \"机构名称\"\n    VARCHAR medi_org_code \"医保定点机构编码\"\n    VARCHAR parent_code \"上级机构编码\"\n    VARCHAR org_level \"HQ/BRANCH/CLINIC\"\n    TINYINT status \"1-启用 0-停用\"\n    VARCHAR remark \"备注\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_dept[\"科室备案 · mip_dept\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR org_code \"所属机构编码\"\n    VARCHAR dept_code \"院内科室编码\"\n    VARCHAR dept_name \"科室名称\"\n    VARCHAR medi_dept_code \"医保科室编码\"\n    VARCHAR dept_type \"OUTP/INP/OTHER\"\n    TINYINT status \"1-启用 0-停用\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_doctor[\"医师护士备案 · mip_doctor\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR doctor_code \"院内人员编码（唯一）\"\n    VARCHAR doctor_name \"姓名\"\n    VARCHAR id_card_hash \"身份证号 SM3 摘要\"\n    VARCHAR title_code \"职称码\"\n    VARCHAR practice_no \"执业证书编号\"\n    VARCHAR medi_doctor_code \"医保备案编码\"\n    VARCHAR dept_code \"所属科室编码\"\n    VARCHAR org_code \"所属机构编码\"\n    TINYINT status \"1-启用 0-停用\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_msg_template[\"报文模板版本 · mip_msg_template\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR msg_type \"报文类型（交易编号）\"\n    VARCHAR version \"接口规范版本\"\n    JSON schema_json \"字段结构与必填约束\"\n    DATE effective_date \"生效日期\"\n    TINYINT status \"0-草稿 1-生效 2-停用\"\n    VARCHAR remark \"备注\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_cert }o--|| mip_key_rotate_log : \"cert_id → id [轮换记录指向新证书]\"\n  mip_org }o--|| mip_dept : \"org_code → org_code [科室挂在机构下]\"",
+      "kept": "erDiagram\n  mip_cert[\"证书台账 · mip_cert\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR cert_type \"SIGN/CERT/MEDI_PUB/SUB_CA/ROOT_CA\"\n    VARCHAR subject \"证书主体 DN\"\n    VARCHAR issuer \"签发者 DN\"\n    VARCHAR serial_no \"证书序列号（唯一）\"\n    VARCHAR key_alg \"密钥算法（SM2）\"\n    VARCHAR sign_alg \"签名算法（SM3withSM2）\"\n    VARCHAR fingerprint \"SM3 指纹\"\n    DATETIME not_before \"生效时间\"\n    DATETIME not_after \"失效时间\"\n    VARCHAR file_path \"证书文件路径\"\n    TINYINT status \"0-有效 1-即将到期 2-已过期 3-已吊销\"\n    DATETIME last_check_at \"最近校验时间\"\n    VARCHAR remark \"备注\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_key_rotate_log[\"密钥轮换记录 · mip_key_rotate_log\"] {\n    BIGINT id \"主键ID\"\n    BIGINT cert_id \"新证书ID\"\n    VARCHAR cert_type \"证书用途\"\n    VARCHAR action \"ROTATE/RENEW/REVOKE/IMPORT\"\n    VARCHAR old_serial \"旧证书序列号\"\n    VARCHAR new_serial \"新证书序列号\"\n    VARCHAR operator \"操作人账号\"\n    DATETIME operate_time \"操作时间\"\n    VARCHAR reason \"轮换原因\"\n    BIGINT audit_log_id \"对应审计记录ID\"\n    DATETIME created_at \"创建时间\"\n  }\n  mip_org[\"定点机构 · mip_org\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR org_code \"院内机构/院区编码（唯一）\"\n    VARCHAR org_name \"机构名称\"\n    VARCHAR medi_org_code \"医保定点机构编码\"\n    VARCHAR parent_code \"上级机构编码\"\n    VARCHAR org_level \"HQ/BRANCH/CLINIC\"\n    TINYINT status \"1-启用 0-停用\"\n    VARCHAR remark \"备注\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_dept[\"科室备案 · mip_dept\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR org_code \"所属机构编码\"\n    VARCHAR dept_code \"院内科室编码\"\n    VARCHAR dept_name \"科室名称\"\n    VARCHAR medi_dept_code \"医保科室编码\"\n    VARCHAR dept_type \"OUTP/INP/OTHER\"\n    TINYINT status \"1-启用 0-停用\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_doctor[\"医师护士备案 · mip_doctor\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR doctor_code \"院内人员编码（唯一）\"\n    VARCHAR doctor_name \"姓名\"\n    VARCHAR id_card_hash \"身份证号 SM3 摘要\"\n    VARCHAR title_code \"职称码\"\n    VARCHAR practice_no \"执业证书编号\"\n    VARCHAR medi_doctor_code \"医保备案编码\"\n    VARCHAR dept_code \"所属科室编码\"\n    VARCHAR org_code \"所属机构编码\"\n    TINYINT status \"1-启用 0-停用\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }\n  mip_msg_template[\"报文模板版本 · mip_msg_template\"] {\n    BIGINT id \"主键ID\"\n    VARCHAR msg_type \"报文类型（交易编号）\"\n    VARCHAR version \"接口规范版本\"\n    JSON schema_json \"字段结构与必填约束\"\n    DATE effective_date \"生效日期\"\n    TINYINT status \"0-草稿 1-生效 2-停用\"\n    VARCHAR remark \"备注\"\n    DATETIME created_at \"创建时间\"\n    DATETIME updated_at \"更新时间\"\n  }"
+    }
+  ],
+  "ovFlows": 7,
+  "overview": "erDiagram\n  D1[\"01 交易网关 · 1表\"] {\n    int tables \"1 张表\"\n  }\n  D2[\"02 管理后台与审计 · 2表\"] {\n    int tables \"2 张表\"\n  }\n  D3[\"03 基础配置 · 2表\"] {\n    int tables \"2 张表\"\n  }\n  D4[\"04 交易与单据 · 3表\"] {\n    int tables \"3 张表\"\n  }\n  D5[\"05 对账 · 4表\"] {\n    int tables \"4 张表\"\n  }\n  D6[\"06 补偿 · 2表\"] {\n    int tables \"2 张表\"\n  }\n  D7[\"07 目录版本与告警事件 · 5表\"] {\n    int tables \"5 张表\"\n  }\n  D8[\"08 证书与主数据 · 6表\"] {\n    int tables \"6 张表\"\n  }\n  D1 ||--o{ D4 : \"2 条（settle_order、idempotent）\"\n  D4 ||--o{ D5 : \"1 条（recon_diff）\"\n  D1 ||--o{ D6 : \"1 条（resend_task）\"\n  D4 ||--o{ D6 : \"1 条（reversal）\"\n  D3 ||--o{ D7 : \"2 条（dict_change、alert_event）\"",
+  "why": {
+    "mip_gateway_log": {
+      "role": "系统的事实中心：每笔调用留一行",
+      "ask": "这笔到底发了什么、局端回了什么、花了多久、为什么失败？",
+      "miss": "重复扣费、账不平、患者投诉时，拿不出任何原始证据"
+    },
+    "mip_sys_user": {
+      "role": "谁能进这个后台",
+      "ask": "这个账号是谁、上次什么时候登录、从哪个 IP 来的？",
+      "miss": "没有登录主体，审计日志全成了无人认领的记录"
+    },
+    "mip_audit_log": {
+      "role": "管理动作的流水账，只增不改",
+      "ask": "谁在什么时候重发了哪笔、导出了哪天的对账？",
+      "miss": "等保过不了，出了事追不到人"
+    },
+    "mip_dict_cache": {
+      "role": "院内编码与医保编码的对照表（当前有效）",
+      "ask": "这个药我们叫这个名，医保那边叫什么？",
+      "miss": "上传费用时编码对不上，整单被局端退回"
+    },
+    "mip_alert_rule": {
+      "role": "什么情况该报警",
+      "ask": "失败率超过多少、连续失败几笔要提醒？",
+      "miss": "全靠人盯屏幕，夜里挂掉第二天才知道"
+    },
+    "mip_idempotent": {
+      "role": "一笔交易只能生效一次的锁",
+      "ask": "这个交易号是不是已经处理过了？",
+      "miss": "HIS 超时重发，同一笔记账被算两次，患者投诉"
+    },
+    "mip_settle_order": {
+      "role": "一次结算一张单（单头）",
+      "ask": "这单总共多少钱、基金付多少、自费多少、现在什么状态？",
+      "miss": "只有一行行请求，拼不出「一笔结算」，退费无从下手"
+    },
+    "mip_settle_detail": {
+      "role": "一张单里每一项的构成",
+      "ask": "钱花在哪些项目上、哪项自付、哪项基金付？",
+      "miss": "退费退多少、稽核问「这项凭什么报」，都答不出"
+    },
+    "mip_recon_batch": {
+      "role": "每天一次对账的凭据",
+      "ask": "某天的账对上没有、用的是哪个局端文件、跑完了吗？",
+      "miss": "对账只剩导个 CSV，重跑没有锚点，跑没跑过说不清"
+    },
+    "mip_recon_detail": {
+      "role": "局端账本的逐单副本",
+      "ask": "局端说这天有这几笔，金额分别是多少？",
+      "miss": "没有对照基准，「平不平」根本无从判断"
+    },
+    "mip_recon_diff": {
+      "role": "两边对不上的地方，唯一需要人处理的表",
+      "ask": "差在哪、差多少、谁在处理、结论是什么？",
+      "miss": "差异散在 Excel 里，没人认领、没有结论、下次还犯"
+    },
+    "mip_recon_confirm": {
+      "role": "财务签字：这天的账我认了",
+      "ask": "哪天确认的、谁确认的、当时还剩几笔差异？",
+      "miss": "飞检问「账确认过吗」，只能拿出口头答复"
+    },
+    "mip_resend_task": {
+      "role": "失败单的处理队列",
+      "ask": "还有多少笔没处理完、卡在哪一步、谁在跟？",
+      "miss": "重发只是又打一行日志，永远不知道还挂多少笔"
+    },
+    "mip_reversal": {
+      "role": "已经成功的结算怎么退回去",
+      "ask": "这单退了吗、退了多少钱、为什么退？",
+      "miss": "退费只能靠流水反查，退多退少说不清"
+    },
+    "mip_dict_version": {
+      "role": "目录的第几版、什么时候生效",
+      "ask": "3 月 5 日那天，用的是哪一版目录？",
+      "miss": "只有今天的快照，历史日期的问题一律答不上"
+    },
+    "mip_dict_change": {
+      "role": "目录每一条的增、改、停、恢复",
+      "ask": "这个编码什么时候停用的、停用前叫什么？",
+      "miss": "稽核问「当时在不在目录」，只能靠猜"
+    },
+    "mip_dict_sync_task": {
+      "role": "每次目录下载的执行记录",
+      "ask": "上次同步成功了吗、拉了多少条、用了多久？",
+      "miss": "同步失败无人知，第二天还在用旧目录收费"
+    },
+    "mip_alert_event": {
+      "role": "规则命中后产生的一条待办",
+      "ask": "什么时候响的、当时指标多少、谁关了？",
+      "miss": "告警只响一次，没有下文，也没人负责"
+    },
+    "mip_alert_notify": {
+      "role": "通知发给谁、有没有发出去",
+      "ask": "短信、企微到底发出去了吗？",
+      "miss": "「没收到告警」永远说不清是谁的问题"
+    },
+    "mip_cert": {
+      "role": "手上几张证、什么时候到期",
+      "ask": "签名证书还有几天过期、序列号是多少？",
+      "miss": "证书到期当天，报文被局端全量拒收"
+    },
+    "mip_key_rotate_log": {
+      "role": "换证的痕迹",
+      "ask": "换过几次证、谁换的、旧证序列号是什么？",
+      "miss": "出问题说不清是哪张证签的、什么时候换的"
+    },
+    "mip_org": {
+      "role": "这笔账是哪个院区的",
+      "ask": "多院区共用前置机时，这条记录属于谁？",
+      "miss": "账混在一起，分院无法独立核算"
+    },
+    "mip_dept": {
+      "role": "院内科室和医保科室的对照",
+      "ask": "这个科在医保那边算哪个科？",
+      "miss": "按科室上传与统计做不了，只能全院一锅"
+    },
+    "mip_doctor": {
+      "role": "谁有资格开医保单",
+      "ask": "这个医生备案了吗、备案号是多少？",
+      "miss": "未备案医师的费用上传会被退，退回来才发现"
+    },
+    "mip_msg_template": {
+      "role": "每个交易码的报文长什么样、哪一版",
+      "ask": "这个交易现在按哪版规范收发？",
+      "miss": "国标升版时新旧报文混跑，排错没有依据"
+    }
+  }
+};
+</script>
+<script src="viewer.js"></script>
+</body></html>
