@@ -7,7 +7,7 @@ HIS（cslk）↔ 医保局平台（csmis模拟 / 生产期真实平台）之间�
 HIS（cslk, 端口8080）
   ↓ HTTP 明文JSON（内网）
 csmig前置系统（本项目, 端口8091, context-path /mig）
-  ↓ TODO: 生产期加 SM2签名 + SM4加密 + CA证书 + 医保专网
+  ↓ 信封 CSSSL-SEC-V1（SM2签名 + SM4加密 + 证书链）
 csmis医保局端mock（端口8090, context-path /mss）  ← 开发期上游
 ```
 
@@ -62,11 +62,17 @@ his:
       base-url: http://localhost:8091/mig   # 原来是 http://localhost:8090/mss
 ```
 
+## 文档
+
+开发文档在 `docs/00-开发文档`（与 cslk 同体例，全部为 Word 文档）：105 用户需求 → 101 需求规格 → 102 业务架构 → 104 概要设计 → 103 详细设计 → 106 使用说明。
+
 ## TODO（生产期）
 
-- [ ] SM2签名（医院CA私钥对报文摘要签名）
-- [ ] SM4加密报文体
-- [ ] CA证书加载与轮换
-- [ ] 医保专网出口配置
-- [ ] 上游超时/重试策略（前置机侧重试，HIS侧重试已在ChargeFacadeServiceImpl）
+- [ ] 幂等键接线（`mip_idempotent`），挡住 HIS 重发穿到局端
+- [ ] 结算单与明细接线（`mip_settle_order`/`mip_settle_detail`）
+- [ ] 对账批次与差异闭环（`mip_recon_*`）
+- [ ] 补偿任务队列（`mip_resend_task`）与冲正记录（`mip_reversal`）
+- [ ] 目录下载修复（`his_code` 改可空）与交易码映射纠正
+- [ ] 告警扫描与通知
 - [ ] 请求日志保留策略（按月分区/归档）
+- [ ] 生产强制 HTTPS、登录失败锁定
