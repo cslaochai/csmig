@@ -33,6 +33,7 @@ public class GatewayForwardService {
     private final RestClient upstream;
     private final GatewayLogMapper logMapper;
     private final CryptoProperties cryptoProps;
+    private final com.mig.support.StandardHeaderAssembler headerAssembler;
     private final ObjectMapper objectMapper = new ObjectMapper();
     /** 前置→局端方向：局端公钥 + 本端签名私钥 */
     private volatile SecMessageCrypto mssSide;
@@ -40,10 +41,12 @@ public class GatewayForwardService {
     private volatile SecMessageCrypto inboundSide;
 
     public GatewayForwardService(RestClient upstream, GatewayLogMapper logMapper,
-                                 GatewayConfig.UpstreamProps props, CryptoProperties cryptoProps) {
+                                 GatewayConfig.UpstreamProps props, CryptoProperties cryptoProps,
+                                 com.mig.support.StandardHeaderAssembler headerAssembler) {
         this.upstream = upstream;
         this.logMapper = logMapper;
         this.cryptoProps = cryptoProps;
+        this.headerAssembler = headerAssembler;
         log.info("[前置机] 启动，上游平台：{}，局端段国密：{}",
                 props.getBaseUrl(), cryptoProps.isEnabled() ? "SM2签名+SM4加密（数字信封）" : "明文透传（开发期）");
     }
@@ -51,8 +54,23 @@ public class GatewayForwardService {
     /** 院内上送 → 局端段封装转发 → 回执解密后明文回 HIS */
     public String forward(String msgType, String body) {
         String inbound = body == null ? "" : body;
-        String plainRequest = unwrapInbound(inbound);
-        String requestForLog = plainRequest != null ? plainRequest : inbound;
+        // 院内段信封：能解开则得到业务体；明文平铺不是信封，plainRequest 同样为 null
+        String plainRequest = null;
+        // 是信封但解不开：原样透传，不再重复包头
+        boolean passthroughEnvelope = false;
+        if (isEnvelope(inbound)) {
+            try {
+                plainRequest = inboundSide().unpackEnvelope(inbound);
+            } catch (Exception e) {
+                log.warn("[前置机] HIS 段信封解封失败，按密文原文留档：{}", e.getMessage());
+                passthroughEnvelope = true;
+            }
+        }
+        // 明文平铺 / 已解信封都装配国标头；仅信封解不开时透传原文
+        String businessBody = plainRequest != null ? plainRequest : inbound;
+        String standardRequest = passthroughEnvelope ? null : headerAssembler.assemble(msgType, businessBody);
+        String outboundBody = standardRequest != null ? standardRequest : inbound;
+        String requestForLog = outboundBody;
         String requestRawForLog = plainRequest != null ? inbound : null;
 
         String tradeNo = extractTradeNo(requestForLog);
@@ -64,21 +82,21 @@ public class GatewayForwardService {
 
         try {
             if (cryptoProps.isEnabled() && !MSG_DAY_BILL.equals(msgType)) {
-                if (plainRequest == null && isEnvelope(inbound)) {
+                if (passthroughEnvelope) {
                     // 院内上送已是信封但本端解不开：直接透传，避免再包一层变成双层信封
                     log.warn("[前置机] 来文为密文信封且无法解封，按原样透传 msgType={}", msgType);
                     upstreamRaw = postUtf8(upstreamPath(msgType), inbound);
                     bizReceipt = unwrapOutbound(upstreamRaw);
                 } else {
-                    // 局端段：加签加密上送，回执验签解密
-                    String outbound = mssSide().buildEnvelope(requestForLog);
+                    // 局端段：加签加密上送（国标报文整体进安全信封），回执验签解密
+                    String outbound = mssSide().buildEnvelope(standardRequest);
                     upstreamRaw = postUtf8(upstreamPath(msgType), outbound);
                     // 局端正常会回信封；校验失败/参数错误时回的是明文 JSON，这里按「是信封才解」处理
                     bizReceipt = unwrapOutbound(upstreamRaw);
                 }
             } else {
                 // 开发期明文透传 / dayBill GET 无业务体（对账走专线，生产加 TLS）
-                upstreamRaw = postUtf8(upstreamPath(msgType), requestForLog);
+                upstreamRaw = postUtf8(upstreamPath(msgType), outboundBody);
                 bizReceipt = upstreamRaw;
             }
             success = isSuccess(bizReceipt) ? 1 : 0;
@@ -184,17 +202,6 @@ public class GatewayForwardService {
             return SecMessageCrypto.VERSION.equals(objectMapper.readTree(body).path("version").asText(null));
         } catch (Exception e) {
             return false;
-        }
-    }
-
-    /** 尝试解 HIS 段信封：解不开返回 null（调用方按原文处理） */
-    private String unwrapInbound(String body) {
-        if (!isEnvelope(body)) return null;
-        try {
-            return inboundSide().unpackEnvelope(body);
-        } catch (Exception e) {
-            log.warn("[前置机] HIS 段信封解封失败，按密文原文留档：{}", e.getMessage());
-            return null;
         }
     }
 

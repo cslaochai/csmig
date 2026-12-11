@@ -25,11 +25,24 @@ public class GatewayConfig {
     }
 
     @Bean
+    public com.mig.support.StandardHeaderAssembler standardHeaderAssembler(HeadProps headProps) {
+        return new com.mig.support.StandardHeaderAssembler(headProps);
+    }
+
+    @Bean
     public GatewayForwardService gatewayForwardService(RestClient upstreamRestClient,
                                                        com.mig.mapper.GatewayLogMapper logMapper,
                                                        UpstreamProps props,
-                                                       com.mig.config.CryptoProperties cryptoProps) {
-        return new GatewayForwardService(upstreamRestClient, logMapper, props, cryptoProps);
+                                                       com.mig.config.CryptoProperties cryptoProps,
+                                                       com.mig.support.StandardHeaderAssembler assembler) {
+        return new GatewayForwardService(upstreamRestClient, logMapper, props, cryptoProps, assembler);
+    }
+
+    /** 国标报文头参数（mig.head.*）：机构备案号、区划、接口版本由前置机持有并装配 */
+    @Bean
+    @ConfigurationProperties(prefix = "mig.head")
+    public HeadProps headProps() {
+        return new HeadProps();
     }
 
     public static class UpstreamProps {
@@ -42,5 +55,28 @@ public class GatewayConfig {
         public void setConnectTimeoutMs(int connectTimeoutMs) { this.connectTimeoutMs = connectTimeoutMs; }
         public int getReadTimeoutMs() { return readTimeoutMs; }
         public void setReadTimeoutMs(int readTimeoutMs) { this.readTimeoutMs = readTimeoutMs; }
+    }
+
+    public static class HeadProps {
+        /** 定点医疗机构编码（12 位，msgid 前缀） */
+        private String medinsCode;
+        /** 就医地医保区划（6 位） */
+        private String mdtrtareaAdmvs;
+        /** 参保地医保区划（6 位） */
+        private String insuplcAdmdvs;
+        /** 接收方系统代码 */
+        private String recerSysCode;
+        /** 接口规范版本号，如 V1.2.02 */
+        private String infver = "V1.2.02";
+        public String getMedinsCode() { return medinsCode; }
+        public void setMedinsCode(String medinsCode) { this.medinsCode = medinsCode; }
+        public String getMdtrtareaAdmvs() { return mdtrtareaAdmvs; }
+        public void setMdtrtareaAdmvs(String mdtrtareaAdmvs) { this.mdtrtareaAdmvs = mdtrtareaAdmvs; }
+        public String getInsuplcAdmdvs() { return insuplcAdmdvs; }
+        public void setInsuplcAdmdvs(String insuplcAdmdvs) { this.insuplcAdmdvs = insuplcAdmdvs; }
+        public String getRecerSysCode() { return recerSysCode; }
+        public void setRecerSysCode(String recerSysCode) { this.recerSysCode = recerSysCode; }
+        public String getInfver() { return infver; }
+        public void setInfver(String infver) { this.infver = infver; }
     }
 }

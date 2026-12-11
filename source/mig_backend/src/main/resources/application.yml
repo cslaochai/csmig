@@ -40,6 +40,18 @@ mig:
   upstream:
     connect-timeout-ms: 5000
     read-timeout-ms: 30000
+  # 国标报文头要素（由前置机持有并装配；HIS 只传业务要素，不碰头结构）
+  head:
+    # 定点医疗机构编码（与局端 jinb.medins.code 一致）
+    medins-code: H4301000001
+    # 就医地医保区划（长沙 430100）
+    mdtrtarea-admvs: 430100
+    # 参保地医保区划（演示同统筹区）
+    insuplc-admvs: 430100
+    # 接收方系统代码
+    recer-sys-code: MSS-AGENT
+    # 接口规范版本
+    infver: V1.2.02
   # 局端段加签加密开关（true=SM2签名+SM4数字信封+证书验签；false=透传明文，开发期）。院内段恒为明文
   crypto:
     enabled: ${MIG_CRYPTO_ENABLED:true}
