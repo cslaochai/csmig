@@ -81,10 +81,10 @@ public class AdminController {
     /**
      * 资金类交易：正式结算 / 退费 / 撤销 / 冲正。结果未知时不能在前置机直接重发原报文——
      * 须先在 HIS 结算台账查原单状态，已入账先走冲正/撤销，确认未入账才可重新结算。
+     *
+     * <p>哪些编号算资金类不在这里写死，读 insure-interface-catalog.yml 的 sensitive 标记，
+     * 改口径只改配置。
      */
-    private static final Set<String> SENSITIVE_RESEND_TYPES = Set.of(
-            "2207", "2304", "2208", "2305", "2601", "4102");
-
     private static final String SENSITIVE_RESEND_MSG =
             "资金类交易（结算/退费/撤销/冲正）不允许在前置机直接重发：请先在 HIS 结算台账核查原单状态，"
             + "确认未入账后再重发；已入账须先冲正/撤销后重新结算";
@@ -97,6 +97,8 @@ public class AdminController {
     private final GatewayForwardService forwardService;
     private final GatewayConfig.UpstreamProps upstreamProps;
     private final CryptoProperties cryptoProperties;
+    /** 交易编号清单：敏感交易标记与接口名称都从这里取 */
+    private final com.mig.config.InsureInterfaceCatalog catalog;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     // ---------- ① 监控面板：今日统计 ----------
@@ -140,7 +142,7 @@ public class AdminController {
 
     /** 是否为禁止前置机直接重发的资金类交易 */
     private boolean isSensitiveResend(String msgType) {
-        return msgType != null && SENSITIVE_RESEND_TYPES.contains(msgType);
+        return msgType != null && catalog.sensitive(msgType);
     }
 
     // ---------- ③ 手动重发（补偿超时/结果未知交易） ----------

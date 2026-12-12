@@ -1,0 +1,139 @@
+# 医保交易编号清单（前置机唯一口径）
+#
+# 依据：《医疗保障信息平台定点医药机构接口规范（基线版）》V1.2.02 表 1。
+# 编号与名称逐条照抄规范，不做业务化改写；省里在基线之上扩充的编号标 scope: provincial。
+# 本机构为定点医疗机构，药店结算（2101/2102/2103）保留条目但 applicable: false。
+# 新增或调整编号只改本文件，网关路由校验、管理端接口清单、日志字典都读这里。
+mig:
+  interfaces:
+    # ---------------- 1xxx 基本信息与目录下载 ----------------
+    - { code: "1101", name: 人员基本信息获取, group: 基本信息, scope: national, direction: query, applicable: true, note: 参保身份与参保地唯一来源 }
+    - { code: "1201", name: 医药机构信息获取, group: 基本信息, scope: national, direction: query, applicable: true, note: 本机构备案信息 }
+    - { code: "1301", name: 西药中成药目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.1 }
+    - { code: "1302", name: 中药饮片目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.2 }
+    - { code: "1303", name: 医疗机构制剂目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.3 }
+    - { code: "1304", name: 民族药品目录查询, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.4 }
+    - { code: "1305", name: 医疗服务项目目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.5 }
+    - { code: "1306", name: 医用耗材目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.6 }
+    - { code: "1306A", name: 医用耗材目录下载（27位）, group: 目录下载, scope: provincial, direction: query, applicable: true, note: 省扩，按 1306 口径 }
+    - { code: "1307", name: 疾病与诊断目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.7 }
+    - { code: "1308", name: 手术操作目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.8 }
+    - { code: "1309", name: 门诊慢特病种目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.9 }
+    - { code: "1310", name: 按病种付费病种目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.10 }
+    - { code: "1311", name: 日间手术病种目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.11 }
+    - { code: "1312", name: 医保目录信息查询, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.12 }
+    - { code: "1313", name: 肿瘤形态学目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.13 }
+    - { code: "1314", name: 中医疾病目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.14 }
+    - { code: "1315", name: 中医证候目录下载, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.15 }
+    - { code: "1316", name: 医疗目录与医保目录匹配信息查询, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.16 }
+    - { code: "1317", name: 医药机构目录匹配信息查询, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.17 }
+    - { code: "1318", name: 医保目录限价信息查询, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.18 }
+    - { code: "1319", name: 医保目录先自付比例信息查询, group: 目录下载, scope: national, direction: query, applicable: true, note: 5.1.19 }
+    - { code: "1321", name: 科室字典查询, group: 目录下载, scope: provincial, direction: query, applicable: true, note: 省扩 }
+    - { code: "1901", name: 字典表查询, group: 基本信息, scope: national, direction: query, applicable: true, note: 9 类基础字典 }
+
+    # ---------------- 2xxx 就诊、结算与备案 ----------------
+    - { code: "2001", name: 人员待遇享受检查, group: 待遇, scope: national, direction: query, applicable: true, note: 能不能报、异地备案是否生效 }
+    - { code: "2101", name: 药店结算, group: 药店, scope: national, direction: up, applicable: false, note: 零售药店交易，本机构不适用 }
+    - { code: "2102", name: 药店结算撤销, group: 药店, scope: national, direction: up, applicable: false, note: 零售药店交易，本机构不适用 }
+    - { code: "2103", name: 药店退费, group: 药店, scope: national, direction: up, applicable: false, note: 零售药店交易，本机构不适用 }
+    - { code: "2201", name: 门诊挂号, group: 门诊, scope: national, direction: up, applicable: true, note: 生成 mdtrt_id }
+    - { code: "2202", name: 门诊挂号撤销, group: 门诊, scope: national, direction: up, applicable: true, note: 挂号退号 }
+    - { code: "2203", name: 门诊就诊信息上传, group: 门诊, scope: national, direction: up, applicable: true, note: 主诉、诊断、医师 }
+    - { code: "2203A", name: 门诊就诊信息上传（A）, group: 门诊, scope: provincial, direction: up, applicable: true, note: 省扩分期版本 }
+    - { code: "2204", name: 门诊费用明细上传, group: 门诊, scope: national, direction: up, applicable: true, note: 处方与收费明细 }
+    - { code: "2205", name: 门诊费用明细撤销, group: 门诊, scope: national, direction: up, applicable: true, note: 明细退费 }
+    - { code: "2206", name: 门诊预结算, group: 门诊, scope: national, direction: up, applicable: true, note: 试算，不落基金账 }
+    - { code: "2207", name: 门诊结算, group: 门诊, scope: national, direction: up, applicable: true, note: 正式结算, sensitive: true }
+    - { code: "2208", name: 门诊结算撤销, group: 门诊, scope: national, direction: up, applicable: true, note: 实时结算冲正, sensitive: true }
+    - { code: "2301", name: 住院费用明细上传, group: 住院, scope: national, direction: up, applicable: true, note: 医嘱执行明细 }
+    - { code: "2302", name: 住院费用明细撤销, group: 住院, scope: national, direction: up, applicable: true, note: 明细冲销 }
+    - { code: "2303", name: 住院预结算, group: 住院, scope: national, direction: up, applicable: true, note: 出院前试算 }
+    - { code: "2304", name: 住院结算, group: 住院, scope: national, direction: up, applicable: true, note: 正式结算, sensitive: true }
+    - { code: "2305", name: 住院结算撤销, group: 住院, scope: national, direction: up, applicable: true, note: 结算冲正, sensitive: true }
+    - { code: "2401", name: 入院办理, group: 住院, scope: national, direction: up, applicable: true, note: 建医保就医登记号 }
+    - { code: "2402", name: 出院办理, group: 住院, scope: national, direction: up, applicable: true, note: 出院登记 }
+    - { code: "2403", name: 入院信息变更, group: 住院, scope: national, direction: up, applicable: true, note: 科室、床位、医师变更 }
+    - { code: "2404", name: 入院撤销, group: 住院, scope: national, direction: up, applicable: true, note: 误登记撤销 }
+    - { code: "2406", name: 就医特殊属性上传, group: 住院, scope: national, direction: up, applicable: true, note: 转诊、外伤等属性 }
+    - { code: "2407", name: 就医特殊属性查询, group: 住院, scope: national, direction: query, applicable: true, note: 查已上传属性 }
+    - { code: "2501", name: 转院备案, group: 备案, scope: national, direction: up, applicable: true, note: 返回 trt_dcla_detl_sn }
+    - { code: "2501A", name: 转院备案（A）, group: 备案, scope: provincial, direction: up, applicable: true, note: 省扩分期版本 }
+    - { code: "2502", name: 转院备案撤销, group: 备案, scope: national, direction: up, applicable: true, note: 按 trt_dcla_detl_sn 撤销 }
+    - { code: "2503", name: 人员慢特病备案, group: 备案, scope: national, direction: up, applicable: true, note: 上传后待经办审核 }
+    - { code: "2504", name: 人员慢特病备案撤销, group: 备案, scope: national, direction: up, applicable: true, note: 只撤未审核的备案 }
+    - { code: "2505", name: 人员定点备案, group: 备案, scope: national, direction: up, applicable: true, note: 选定定点机构 }
+    - { code: "2506", name: 人员定点备案撤销, group: 备案, scope: national, direction: up, applicable: true, note: 取消定点 }
+    - { code: "2507", name: 人员意外伤害备案, group: 备案, scope: national, direction: up, applicable: true, note: 外伤原因备案 }
+    - { code: "2601", name: 事务补偿业务冲正, group: 冲正, scope: national, direction: up, applicable: true, note: 按 omsgid + oinfno 定位原交易, sensitive: true }
+
+    # ---------------- 3xxx 机构管理、审核与对账 ----------------
+    - { code: "3101", name: 明细审核事前分析服务, group: 审核, scope: national, direction: up, applicable: true, note: 收费前合规校验 }
+    - { code: "3102", name: 明细审核事中分析服务, group: 审核, scope: national, direction: up, applicable: true, note: 结算前复核 }
+    - { code: "3103", name: 事前事中服务反馈服务, group: 审核, scope: national, direction: up, applicable: true, note: 医生处置结果回传 }
+    - { code: "3201", name: 医药机构费用结算对总账, group: 对账, scope: national, direction: query, applicable: true, note: 日对账汇总 }
+    - { code: "3202", name: 医药机构费用结算对明细账, group: 对账, scope: national, direction: query, applicable: true, note: 日对账明细 }
+    - { code: "3301", name: 目录对照上传, group: 对照, scope: national, direction: up, applicable: true, note: 院内码对医保码 }
+    - { code: "3302", name: 目录对照撤销, group: 对照, scope: national, direction: up, applicable: true, note: 撤销对照关系 }
+    - { code: "3401", name: 科室信息上传, group: 机构, scope: national, direction: up, applicable: true, note: 科室备案 }
+    - { code: "3402", name: 科室信息变更, group: 机构, scope: national, direction: up, applicable: true, note: 科室变更 }
+    - { code: "3403", name: 科室信息删除, group: 机构, scope: national, direction: up, applicable: true, note: 科室停用 }
+
+    # ---------------- 4xxx 信息采集上传 ----------------
+    - { code: "4101", name: 医疗保障基金结算清单信息上传, group: 清单, scope: national, direction: up, applicable: true, note: DRG/结算清单报盘 }
+    - { code: "4101A", name: 医疗保障基金结算清单信息上传（A）, group: 清单, scope: provincial, direction: up, applicable: true, note: 过渡编号，入参同 4101 }
+    - { code: "4102", name: 医疗保障基金结算清单状态修改, group: 清单, scope: national, direction: up, applicable: true, note: 清单撤回, sensitive: true }
+    - { code: "4103", name: 医疗保障基金结算清单详细信息查询, group: 清单, scope: national, direction: query, applicable: true, note: 查已上传清单 }
+    - { code: "4104", name: 医疗保障基金结算清单质控结果查询, group: 清单, scope: national, direction: query, applicable: true, note: 质控规则命中结果 }
+    - { code: "4105", name: 医疗保障基金结算清单数量统计查询, group: 清单, scope: national, direction: query, applicable: true, note: 按机构统计清单数 }
+    - { code: "4201", name: 自费病人费用明细信息上传, group: 自费采集, scope: national, direction: up, applicable: true, note: 全自费病人明细 }
+    - { code: "4201A", name: 自费病人住院费用明细信息上传, group: 自费采集, scope: provincial, direction: up, applicable: true, note: 住院版 }
+    - { code: "4202", name: 自费病人住院就诊和诊断信息上传, group: 自费采集, scope: national, direction: up, applicable: true, note: 就诊与诊断 }
+    - { code: "4203", name: 自费病人就诊以及费用明细上传完成标识修改, group: 自费采集, scope: national, direction: up, applicable: true, note: 上传完成标记 }
+    - { code: "4204", name: 自费病人住院费用明细删除, group: 自费采集, scope: national, direction: up, applicable: true, note: 删本机构已上传件 }
+    - { code: "4205", name: 自费病人门诊就医信息上传, group: 自费采集, scope: national, direction: up, applicable: true, note: 门诊自费 }
+    - { code: "4206", name: 自费病人门诊就医信息删除, group: 自费采集, scope: national, direction: up, applicable: true, note: 门诊自费删除 }
+    - { code: "4207", name: 自费病人就医费用明细查询, group: 自费采集, scope: national, direction: query, applicable: true, note: 查已上传明细 }
+    - { code: "4208", name: 自费病人就医就诊信息查询, group: 自费采集, scope: national, direction: query, applicable: true, note: 查就诊信息 }
+    - { code: "4209", name: 自费病人就医诊断信息查询, group: 自费采集, scope: national, direction: query, applicable: true, note: 查诊断信息 }
+    - { code: "4301", name: 门急诊诊疗记录上传, group: 临床采集, scope: national, direction: up, applicable: true, note: 门急诊病历 }
+    - { code: "4302", name: 急诊留观手术及抢救信息上传, group: 临床采集, scope: national, direction: up, applicable: true, note: 急诊留观 }
+    - { code: "4401", name: 住院病案首页信息上传, group: 临床采集, scope: national, direction: up, applicable: true, note: 病案首页 }
+    - { code: "4402", name: 住院医嘱记录上传, group: 临床采集, scope: national, direction: up, applicable: true, note: 长期与临时医嘱 }
+    - { code: "4501", name: 临床检查报告记录上传, group: 报告, scope: national, direction: up, applicable: true, note: 检查报告 }
+    - { code: "4502", name: 临床检验报告记录上传, group: 报告, scope: national, direction: up, applicable: true, note: 检验报告 }
+    - { code: "4503", name: 细菌培养报告记录上传, group: 报告, scope: national, direction: up, applicable: true, note: 微生物培养 }
+    - { code: "4504", name: 药敏记录报告记录上传, group: 报告, scope: national, direction: up, applicable: true, note: 药敏结果 }
+    - { code: "4505", name: 病理检查报告记录上传, group: 报告, scope: national, direction: up, applicable: true, note: 病理报告 }
+    - { code: "4506", name: 非结构化报告记录上传, group: 报告, scope: national, direction: up, applicable: true, note: 影像等非结构化 }
+    - { code: "4507", name: 临床检查报告记录查询, group: 报告, scope: national, direction: query, applicable: true, note: 查检查报告 }
+    - { code: "4508", name: 临床检验报告记录查询, group: 报告, scope: national, direction: query, applicable: true, note: 查检验报告 }
+    - { code: "4509", name: 细菌培养报告记录查询, group: 报告, scope: national, direction: query, applicable: true, note: 查培养报告 }
+    - { code: "4510", name: 药敏检查报告记录查询, group: 报告, scope: national, direction: query, applicable: true, note: 查药敏报告 }
+    - { code: "4511", name: 病理检查报告记录查询, group: 报告, scope: national, direction: query, applicable: true, note: 查病理报告 }
+    - { code: "4512", name: 非结构化报告记录查询, group: 报告, scope: national, direction: query, applicable: true, note: 查非结构化报告 }
+    - { code: "4601", name: 输血信息上传, group: 临床采集, scope: national, direction: up, applicable: true, note: 用血记录 }
+    - { code: "4602", name: 护理操作生命体征测量记录上传, group: 临床采集, scope: national, direction: up, applicable: true, note: 体温单数据 }
+    - { code: "4701", name: 电子病历上传, group: 临床采集, scope: national, direction: up, applicable: true, note: 电子病历文书 }
+
+    # ---------------- 5xxx 信息查询 ----------------
+    - { code: "5101", name: 科室信息查询, group: 查询, scope: national, direction: query, applicable: true, note: 查本机构备案科室 }
+    - { code: "5102", name: 医执人员信息查询, group: 查询, scope: national, direction: query, applicable: true, note: 查医师护士备案 }
+    - { code: "5201", name: 就诊信息查询, group: 查询, scope: national, direction: query, applicable: true, note: 查就诊记录 }
+    - { code: "5202", name: 诊断信息查询, group: 查询, scope: national, direction: query, applicable: true, note: 查诊断 }
+    - { code: "5203", name: 结算信息查询, group: 查询, scope: national, direction: query, applicable: true, note: 查结算记录 }
+    - { code: "5204", name: 费用明细查询, group: 查询, scope: national, direction: query, applicable: true, note: 查费用明细 }
+    - { code: "5205", name: 人员慢特病用药记录查询, group: 查询, scope: national, direction: query, applicable: true, note: 慢特病用药 }
+    - { code: "5206", name: 人员累计信息查询, group: 查询, scope: national, direction: query, applicable: true, note: 年度累计 }
+    - { code: "5301", name: 人员慢特病备案查询, group: 查询, scope: national, direction: query, applicable: true, note: 只返已认定 }
+    - { code: "5302", name: 人员定点信息查询, group: 查询, scope: national, direction: query, applicable: true, note: 查定点关系 }
+    - { code: "5303", name: 在院信息查询, group: 查询, scope: national, direction: query, applicable: true, note: 查在院病人 }
+    - { code: "5304", name: 转院信息查询, group: 查询, scope: provincial, direction: query, applicable: true, note: 省扩 }
+    - { code: "5401", name: 项目互认信息查询, group: 查询, scope: national, direction: query, applicable: true, note: 检查检验互认 }
+    - { code: "5402", name: 报告明细信息查询, group: 查询, scope: national, direction: query, applicable: true, note: 互认报告明细 }
+
+    # ---------------- 9xxx 签到与文件 ----------------
+    - { code: "9001", name: 签到, group: 签到, scope: national, direction: up, applicable: true, note: 机构上线签到 }
+    - { code: "9002", name: 签退, group: 签到, scope: national, direction: up, applicable: true, note: 机构下线签退 }
+    - { code: "9101", name: 文件上传, group: 文件, scope: national, direction: up, applicable: true, note: 由省文件服务承载 }
+    - { code: "9102", name: 文件下载, group: 文件, scope: national, direction: query, applicable: true, note: 由省文件服务承载 }

@@ -34,6 +34,8 @@ public class GatewayForwardService {
     private final GatewayLogMapper logMapper;
     private final CryptoProperties cryptoProps;
     private final com.mig.support.StandardHeaderAssembler headerAssembler;
+    /** 交易编号清单：局端路径与敏感标记都从这里取，不在代码里散着写 */
+    private final com.mig.config.InsureInterfaceCatalog catalog;
     private final ObjectMapper objectMapper = new ObjectMapper();
     /** 前置→局端方向：局端公钥 + 本端签名私钥 */
     private volatile SecMessageCrypto mssSide;
@@ -42,11 +44,13 @@ public class GatewayForwardService {
 
     public GatewayForwardService(RestClient upstream, GatewayLogMapper logMapper,
                                  GatewayConfig.UpstreamProps props, CryptoProperties cryptoProps,
-                                 com.mig.support.StandardHeaderAssembler headerAssembler) {
+                                 com.mig.support.StandardHeaderAssembler headerAssembler,
+                                 com.mig.config.InsureInterfaceCatalog catalog) {
         this.upstream = upstream;
         this.logMapper = logMapper;
         this.cryptoProps = cryptoProps;
         this.headerAssembler = headerAssembler;
+        this.catalog = catalog;
         log.info("[前置机] 启动，上游平台：{}，局端段国密：{}",
                 props.getBaseUrl(), cryptoProps.isEnabled() ? "SM2签名+SM4加密（数字信封）" : "明文透传（开发期）");
     }
@@ -150,8 +154,15 @@ public class GatewayForwardService {
         }
     }
 
-    /** 医保局端路径：交易编号即路径，局端不为任何语义名单独开路由 */
+    /**
+     * 医保局端路径：默认按交易编号走 /gateway/{编号}，局端不为任何语义名单独开路由。
+     * 清单里给某个编号配了 upstream-path 时以配置为准（个别省要求加前缀）。
+     */
     private String upstreamPath(String msgType) {
+        com.mig.config.InsureInterfaceCatalog.InterfaceDef def = catalog.find(msgType);
+        if (def != null && def.getUpstreamPath() != null && !def.getUpstreamPath().isBlank()) {
+            return def.getUpstreamPath();
+        }
         return "/gateway/" + msgType;
     }
 
