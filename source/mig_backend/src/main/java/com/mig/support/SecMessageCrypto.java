@@ -99,6 +99,7 @@ public class SecMessageCrypto {
 
     /** 业务报文 → 安全信封 JSON */
     public String buildEnvelope(String businessJson) {
+        assertLocalCertUsable();
         ObjectNode node = objectMapper.createObjectNode();
         node.put("version", VERSION);
 
@@ -153,6 +154,9 @@ public class SecMessageCrypto {
                 throw new IllegalStateException("证书序列号与信封不一致");
             }
             leaf.checkValidity();
+            if (isRevoked(leaf.getSerialNumber().toString(16))) {
+                throw new IllegalStateException("对端证书已被吊销（序列号 " + certSerial + "），拒绝验签");
+            }
             trustSubCa.checkValidity();
             trustRoot.checkValidity();
             // CA 公钥也是 SM2，getPublicKey() 会抛 cannot identify EC public key，按点重建后再 verify
@@ -178,6 +182,36 @@ public class SecMessageCrypto {
         } catch (Exception e) {
             throw new IllegalStateException("报文安全信封解析失败：" + e.getMessage(), e);
         }
+    }
+
+    /** 本端证书是否可用：演示开关优先，其次真实有效期 */
+    private void assertLocalCertUsable() {
+        String sim = props.getSimulateCertStatus();
+        if ("EXPIRED".equalsIgnoreCase(sim)) {
+            throw new IllegalStateException("本端证书已过期（模拟），医保局验签将拒绝");
+        }
+        if ("REVOKED".equalsIgnoreCase(sim)) {
+            throw new IllegalStateException("本端证书已被吊销（模拟），医保局验签将拒绝");
+        }
+        try {
+            localChain.get(0).checkValidity();
+        } catch (Exception e) {
+            throw new IllegalStateException("本端证书不在有效期内：" + e.getMessage(), e);
+        }
+    }
+
+    /** 对端证书序列号是否命中吊销清单（十六进制，逗号分隔） */
+    private boolean isRevoked(String serialHex) {
+        String list = props.getRevokedSerials();
+        if (list == null || list.isBlank()) {
+            return false;
+        }
+        for (String item : list.split(",")) {
+            if (item.trim().equalsIgnoreCase(serialHex)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

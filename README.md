@@ -66,12 +66,19 @@ his:
 
 开发文档在 `docs/00-开发文档`（与 cslk 同体例，全部为 Word 文档）：105 用户需求 → 101 需求规格 → 102 业务架构 → 104 概要设计 → 103 详细设计 → 106 使用说明。
 
+## 幂等防重与证书失效演示
+
+- 幂等：`mip_idempotent` 已接线，按 `(msg_type, trade_no)` 唯一。成功过的交易重发时直接回放原回执、不再穿局端；处理中拒绝重复提交；失败允许重试（手工重发同样走这条）。
+- 证书过期/吊销：真实过期按证书 `notAfter` 校验；另提供演示开关（`application.yml` 的 `mig.crypto`）：
+  - `simulate-cert-status`：`VALID` / `EXPIRED` / `REVOKED`，非 VALID 时上送直接拒绝；
+  - `revoked-serials`：逗号分隔证书序列号（十六进制），验签时对端证书命中即拒绝。
+
 ## TODO（生产期）
 
-- [ ] 幂等键接线（`mip_idempotent`），挡住 HIS 重发穿到局端
+- [x] 幂等键接线（`mip_idempotent`），挡住 HIS 重发穿到局端
 - [ ] 结算单与明细接线（`mip_settle_order`/`mip_settle_detail`）
 - [ ] 对账批次与差异闭环（`mip_recon_*`）
-- [ ] 补偿任务队列（`mip_resend_task`）与冲正记录（`mip_reversal`）
+- [ ] 补偿任务队列（`mip_resend_task`）与冲正记录（`mip_reversal`）——仿真不实现
 - [ ] 目录下载修复（`his_code` 改可空）与交易码映射纠正
 - [ ] 告警扫描与通知
 - [ ] 请求日志保留策略（按月分区/归档）

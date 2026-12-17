@@ -32,11 +32,13 @@ public class GatewayConfig {
     @Bean
     public GatewayForwardService gatewayForwardService(RestClient upstreamRestClient,
                                                        com.mig.mapper.GatewayLogMapper logMapper,
+                                                       com.mig.mapper.IdempotentRecordMapper idempotentMapper,
                                                        UpstreamProps props,
                                                        com.mig.config.CryptoProperties cryptoProps,
                                                        com.mig.support.StandardHeaderAssembler assembler,
                                                        com.mig.config.InsureInterfaceCatalog catalog) {
-        return new GatewayForwardService(upstreamRestClient, logMapper, props, cryptoProps, assembler, catalog);
+        return new GatewayForwardService(upstreamRestClient, logMapper, idempotentMapper,
+                props, cryptoProps, assembler, catalog);
     }
 
     /** 国标报文头参数（mig.head.*）：机构备案号、区划、接口版本由前置机持有并装配 */

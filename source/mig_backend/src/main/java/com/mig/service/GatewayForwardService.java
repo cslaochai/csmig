@@ -1,11 +1,14 @@
 package com.mig.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mig.config.CryptoProperties;
 import com.mig.config.GatewayConfig;
 import com.mig.entity.GatewayLog;
+import com.mig.entity.IdempotentRecord;
 import com.mig.mapper.GatewayLogMapper;
+import com.mig.mapper.IdempotentRecordMapper;
 import com.mig.support.SecMessageCrypto;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -13,6 +16,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 
 /**
  * 前置机核心转发：HIS 院内明文上送 → 局端段加签加密 → 转发医保局 → 回执局端段验签解密 → 明文返回 HIS。
@@ -29,9 +33,14 @@ public class GatewayForwardService {
 
     private static final MediaType JSON_UTF8 = new MediaType(MediaType.APPLICATION_JSON, StandardCharsets.UTF_8);
     private static final String MSG_DAY_BILL = "dayBill";
+    /** mip_idempotent.state 口径：0-处理中 1-成功 2-失败 */
+    private static final int IDEM_PROCESSING = 0;
+    private static final int IDEM_SUCCESS = 1;
+    private static final int IDEM_FAIL = 2;
 
     private final RestClient upstream;
     private final GatewayLogMapper logMapper;
+    private final IdempotentRecordMapper idempotentMapper;
     private final CryptoProperties cryptoProps;
     private final com.mig.support.StandardHeaderAssembler headerAssembler;
     /** 交易编号清单：局端路径与敏感标记都从这里取，不在代码里散着写 */
@@ -43,11 +52,13 @@ public class GatewayForwardService {
     private volatile SecMessageCrypto inboundSide;
 
     public GatewayForwardService(RestClient upstream, GatewayLogMapper logMapper,
+                                 IdempotentRecordMapper idempotentMapper,
                                  GatewayConfig.UpstreamProps props, CryptoProperties cryptoProps,
                                  com.mig.support.StandardHeaderAssembler headerAssembler,
                                  com.mig.config.InsureInterfaceCatalog catalog) {
         this.upstream = upstream;
         this.logMapper = logMapper;
+        this.idempotentMapper = idempotentMapper;
         this.cryptoProps = cryptoProps;
         this.headerAssembler = headerAssembler;
         this.catalog = catalog;
@@ -78,7 +89,14 @@ public class GatewayForwardService {
         String requestRawForLog = plainRequest != null ? inbound : null;
 
         String tradeNo = extractTradeNo(requestForLog);
+        // 幂等防重：同一 (报文类型, 交易号) 成功过就回放原回执，处理中拒绝重复提交，
+        // 失败允许重试。避免 HIS 超时重发把同一笔结算重复穿到局端。
+        String duplicateReceipt = idempotentGuard(msgType, tradeNo);
+        if (duplicateReceipt != null) {
+            return duplicateReceipt;
+        }
         long start = System.currentTimeMillis();
+        Long logId = null;
         String upstreamRaw = null;
         String bizReceipt = null;
         String errMsg = null;
@@ -121,8 +139,9 @@ public class GatewayForwardService {
         } finally {
             int costMs = (int) (System.currentTimeMillis() - start);
             String responseRaw = upstreamRaw != null && !upstreamRaw.equals(bizReceipt) ? upstreamRaw : null;
-            saveLog(msgType, tradeNo, success, costMs, requestForLog, bizReceipt, errMsg,
+            logId = saveLog(msgType, tradeNo, success, costMs, requestForLog, bizReceipt, errMsg,
                     requestRawForLog, responseRaw);
+            markIdempotent(msgType, tradeNo, success, logId);
         }
     }
 
@@ -294,7 +313,104 @@ public class GatewayForwardService {
         }
     }
 
-    private void saveLog(String msgType, String tradeNo, int success, int costMs,
+    /**
+     * 幂等守卫：
+     * <ul>
+     *   <li>无实际交易号（空/-）直接放行；</li>
+     *   <li>已成功 → 回放原回执，不再穿局端；</li>
+     *   <li>处理中 → 拒绝重复提交；</li>
+     *   <li>失败/已撤销 → 允许重试，重置为处理中。</li>
+     * </ul>
+     *
+     * @return null 表示放行本次转发；非 null 表示直接作为回执返回
+     */
+    private String idempotentGuard(String msgType, String tradeNo) {
+        if (tradeNo == null || tradeNo.isBlank() || "-".equals(tradeNo)) {
+            return null;
+        }
+        String type = truncate(msgType, 64);
+        String no = truncate(tradeNo, 64);
+        IdempotentRecord existing = findIdempotent(type, no);
+        if (existing != null) {
+            int state = existing.getState() == null ? IDEM_PROCESSING : existing.getState();
+            if (state == IDEM_SUCCESS) {
+                String replay = replayOf(existing);
+                if (replay != null) {
+                    log.info("[前置机] 幂等命中，回放原回执 msgType={} tradeNo={}", type, no);
+                    return replay;
+                }
+            }
+            if (state == IDEM_PROCESSING) {
+                return plainError("重复交易：同一交易号正在处理中，请勿重复提交");
+            }
+            // 失败 / 已撤销：允许重试
+            existing.setState(IDEM_PROCESSING);
+            existing.setUpdatedAt(LocalDateTime.now());
+            idempotentMapper.updateById(existing);
+            return null;
+        }
+        IdempotentRecord row = new IdempotentRecord();
+        row.setMsgType(type);
+        row.setTradeNo(no);
+        row.setState(IDEM_PROCESSING);
+        row.setFirstSeen(LocalDateTime.now());
+        row.setUpdatedAt(LocalDateTime.now());
+        try {
+            idempotentMapper.insert(row);
+            return null;
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            // 并发重复：另一请求已先占位
+            IdempotentRecord race = findIdempotent(type, no);
+            if (race != null && race.getState() != null && race.getState() == IDEM_SUCCESS) {
+                String replay = replayOf(race);
+                if (replay != null) {
+                    return replay;
+                }
+            }
+            return plainError("重复交易：同一交易号正在处理中，请勿重复提交");
+        }
+    }
+
+    private IdempotentRecord findIdempotent(String type, String no) {
+        return idempotentMapper.selectOne(new LambdaQueryWrapper<IdempotentRecord>()
+                .eq(IdempotentRecord::getMsgType, type)
+                .eq(IdempotentRecord::getTradeNo, no)
+                .last("LIMIT 1"));
+    }
+
+    /** 原成功回执原文；查不到则返回 null（退化为按新交易处理） */
+    private String replayOf(IdempotentRecord row) {
+        if (row.getLogId() == null) {
+            return null;
+        }
+        GatewayLog orig = logMapper.selectById(row.getLogId());
+        if (orig == null || orig.getResponseBody() == null || orig.getResponseBody().isBlank()) {
+            return null;
+        }
+        return orig.getResponseBody();
+    }
+
+    private void markIdempotent(String msgType, String tradeNo, int success, Long logId) {
+        if (tradeNo == null || tradeNo.isBlank() || "-".equals(tradeNo)) {
+            return;
+        }
+        try {
+            IdempotentRecord row = findIdempotent(truncate(msgType, 64), truncate(tradeNo, 64));
+            if (row == null) {
+                return;
+            }
+            row.setState(success == 1 ? IDEM_SUCCESS : IDEM_FAIL);
+            if (logId != null) {
+                row.setLogId(logId);
+            }
+            row.setUpdatedAt(LocalDateTime.now());
+            idempotentMapper.updateById(row);
+        } catch (Exception e) {
+            log.warn("[前置机] 幂等状态更新失败 msgType={} tradeNo={} err={}", msgType, tradeNo, e.getMessage());
+        }
+    }
+
+    private Long saveLog(String msgType, String tradeNo, int success, int costMs,
                          String requestBody, String responseBody, String errMsg,
                          String requestRaw, String responseRaw) {
         try {
@@ -310,8 +426,10 @@ public class GatewayForwardService {
             row.setResponseRaw(truncate(responseRaw, 16384));
             row.setErrMsg(errMsg);
             logMapper.insert(row);
+            return row.getId();
         } catch (Exception e) {
             log.warn("[前置机] 日志落库失败 msgType={} tradeNo={} err={}", msgType, tradeNo, e.getMessage());
+            return null;
         }
     }
 
