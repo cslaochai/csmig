@@ -159,10 +159,13 @@ public class AdminController {
             return Result.error(409, SENSITIVE_RESEND_MSG);
         }
         log.info("[前置机手动重发] logId={} msgType={} tradeNo={}", id, row.getMsgType(), row.getTradeNo());
-        String response = forwardService.forward(row.getMsgType(), row.getRequestBody());
+        String response = forwardService.resendOf(row);
         auditService.record(request, "RESEND", row.getTradeNo(),
                 "重发交易 " + row.getMsgType() + "/" + row.getTradeNo());
-        return Result.success("已重发", response);
+        if (forwardService.isBizSuccess(response)) {
+            return Result.success("重发成功", response);
+        }
+        return Result.success("重发失败：" + forwardService.failureReason(response), response);
     }
 
     // ---------- ③b 批量重发（失败补偿多选） ----------
@@ -192,9 +195,15 @@ public class AdminController {
                 continue;
             }
             try {
-                forwardService.forward(row.getMsgType(), row.getRequestBody());
-                item.setOk(true);
-                ok++;
+                String resp = forwardService.resendOf(row);
+                if (forwardService.isBizSuccess(resp)) {
+                    item.setOk(true);
+                    ok++;
+                } else {
+                    item.setOk(false);
+                    item.setMsg(forwardService.failureReason(resp));
+                    fail++;
+                }
             } catch (RuntimeException e) {
                 item.setOk(false);
                 item.setMsg(e.getMessage());
@@ -321,6 +330,10 @@ public class AdminController {
         vo.setRecent(logMapper.selectList(new LambdaQueryWrapper<GatewayLog>()
                         .eq(GatewayLog::getSuccess, 0).orderByDesc(GatewayLog::getId).last("LIMIT " + RECENT_LIMIT))
                 .stream().map(AdminController::toLogVO).toList());
+        // 证书到期预警：提前 90 天提醒信息科换证，过期后医保局验签会拒绝全部业务
+        vo.setCertAlerts(collectCerts().stream()
+                .filter(c -> "EXPIRING".equals(c.getStatus()) || "EXPIRED".equals(c.getStatus()))
+                .toList());
         return Result.success(vo);
     }
 
@@ -351,6 +364,11 @@ public class AdminController {
 
     @GetMapping("/crypto/certs")
     public Result<java.util.List<CryptoCertVO>> cryptoCerts() {
+        return Result.success(collectCerts());
+    }
+
+    /** 证书台账清单（/crypto/certs 与告警摘要共用，避免两处各读一遍 PEM） */
+    private java.util.List<CryptoCertVO> collectCerts() {
         java.util.List<CryptoCertVO> list = new ArrayList<>();
         list.add(com.mig.support.CertInspector.inspect(cryptoProperties.getCertChain(),
                 "院方签名证书（csmig）", "前置→医保局报文 SM2 签名（私钥不出本机）"));
@@ -360,7 +378,7 @@ public class AdminController {
                 "CSSSL 子 CA", "签发院方证书的中间 CA"));
         list.add(com.mig.support.CertInspector.inspect(cryptoProperties.getRootCa(),
                 "CSSSL 根 CA", "证书信任链锚点"));
-        return Result.success(list);
+        return list;
     }
 
     // ---------- ⑨ 医保目录缓存管理（开发期本地维护，生产期由医保局目录下载同步） ----------

@@ -15,6 +15,9 @@
       </div>
     </div>
 
+    <el-alert v-if="stats.certAlerts && stats.certAlerts.length" type="warning" show-icon :closable="false"
+              :title="certAlertText()" style="margin-bottom: 12px" />
+
     <div class="chart-grid">
       <el-card shadow="never">
         <div class="card-head"><span class="card-head-title">今日失败按报文类型分布</span></div>
@@ -113,7 +116,9 @@ const RULE_UNITS = { FAIL_RATE: '阈值（%）', FAIL_COUNT: '阈值（笔）', 
 const ruleTypeName = t => RULE_TYPES[t] || t
 const ruleTypeUnit = t => RULE_UNITS[t] || '阈值'
 
-const stats = reactive({ todayTotal: 0, todayFail: 0, failRate: 0, byType: [], hourly: [], recent: [] })
+const stats = reactive({ todayTotal: 0, todayFail: 0, failRate: 0, byType: [], hourly: [], recent: [], certAlerts: [] })
+const certAlertText = () => '证书到期提醒：' + stats.certAlerts
+  .map(c => `${c.name} ${c.statusText}（到期 ${c.validTo}）`).join('；')
 const rules = ref([])
 const byTypeRef = ref(null)
 const hourlyRef = ref(null)

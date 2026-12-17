@@ -48,14 +48,8 @@ public class CryptoProperties {
     private int clockSkewSeconds = 300;
 
     /**
-     * 演示用：模拟本端证书状态 VALID｜EXPIRED｜REVOKED（默认 VALID）。
-     * 非 VALID 时局端段封装直接拒绝，便于演示证书失效链路；真实过期以证书 notAfter 为准。
-     */
-    private String simulateCertStatus = "VALID";
-
-    /**
-     * 演示用：吊销的证书序列号（十六进制，逗号分隔）。
-     * 验签时对端证书序列号命中即拒绝（替代 CRL 的轻量模拟）。
+     * 证书吊销名单（十六进制序列号，逗号分隔，手动维护；替代 CRL 的轻量实现）。
+     * 本端证书命中则拒绝封装上送；对端证书命中则拒绝验签。
      */
     private String revokedSerials = "";
 }

@@ -64,6 +64,23 @@ public class GatewayForwardService {
         this.catalog = catalog;
         log.info("[前置机] 启动，上游平台：{}，局端段国密：{}",
                 props.getBaseUrl(), cryptoProps.isEnabled() ? "SM2签名+SM4加密（数字信封）" : "明文透传（开发期）");
+        warnCertExpiry();
+    }
+
+    /** 启动自检：院方签名证书到期前 90 天告警，过期则直接报 ERROR（过期后医保局验签全拒） */
+    private void warnCertExpiry() {
+        try {
+            var cert = com.mig.support.CertInspector.inspect(cryptoProps.getCertChain(),
+                    "院方签名证书（csmig）", "前置→医保局报文 SM2 签名（私钥不出本机）");
+            if ("EXPIRED".equals(cert.getStatus())) {
+                log.error("[前置机] 院方签名证书已过期（到期时间 {}），医保局验签将拒绝全部业务，请立即换证", cert.getValidTo());
+            } else if ("EXPIRING".equals(cert.getStatus())) {
+                log.warn("[前置机] 院方签名证书将于 {} 到期，剩余 {} 天，请提前联系信息科换证",
+                        cert.getValidTo(), cert.getDaysLeft());
+            }
+        } catch (Exception e) {
+            log.warn("[前置机] 证书到期自检失败：{}", e.getMessage());
+        }
     }
 
     /** 院内上送 → 局端段封装转发 → 回执解密后明文回 HIS */
@@ -183,6 +200,42 @@ public class GatewayForwardService {
             return def.getUpstreamPath();
         }
         return "/gateway/" + msgType;
+    }
+
+    /** 失败回执：明文返回结构化 JSON，不封安全信封 */
+    /**
+     * 手动重发：落库的 request_body 是已装配国标头的标准报文，先取回 data 业务体再走 forward
+     * （重新装配国标头、生成新 msgid），避免把标准头当业务体二次包头。
+     */
+    public String resendOf(GatewayLog row) {
+        return forward(row.getMsgType(), unwrapStandardBody(row.getRequestBody()));
+    }
+
+    /** 回执是否业务成功（手动重发判定用） */
+    public boolean isBizSuccess(String response) {
+        return isSuccess(response);
+    }
+
+    /** 回执失败原因（手动重发展示用） */
+    public String failureReason(String response) {
+        String msg = extractErrMsg(response);
+        return msg == null || msg.isBlank() ? "医保平台未返回成功" : msg;
+    }
+
+    private String unwrapStandardBody(String requestBody) {
+        if (requestBody == null || requestBody.isBlank()) {
+            return requestBody;
+        }
+        try {
+            JsonNode root = objectMapper.readTree(requestBody);
+            JsonNode data = root.path("data");
+            if (root.isObject() && root.has("infno") && data.isObject()) {
+                return data.toString();
+            }
+        } catch (Exception e) {
+            log.warn("[前置机] 重发取业务体失败，按原文重发：{}", e.getMessage());
+        }
+        return requestBody;
     }
 
     /** 失败回执：明文返回结构化 JSON，不封安全信封 */

@@ -46,7 +46,7 @@ public class StandardHeaderAssembler {
      * @return 标准报文 JSON 字符串
      */
     public String assemble(String infno, String businessJson) {
-        JsonNode bodyNode = parseBody(businessJson);
+        JsonNode bodyNode = unwrapStandard(parseBody(businessJson));
 
         ObjectNode head = objectMapper.createObjectNode();
         head.put("infno", infno);
@@ -81,6 +81,18 @@ public class StandardHeaderAssembler {
             seq.set(0);
         }
         return seq.incrementAndGet();
+    }
+
+    /**
+     * 入参已经是带标准头的完整报文（顶层有 infno + data）时，取出其 data 业务体再重新装头，
+     * 避免再套一层 data 导致局端只查一层 data 时找不到 certno / tradeNo 等字段。
+     */
+    private JsonNode unwrapStandard(JsonNode node) {
+        JsonNode cur = node;
+        while (cur != null && cur.isObject() && cur.hasNonNull("infno") && cur.path("data").isObject()) {
+            cur = cur.get("data");
+        }
+        return cur == null || cur.isNull() ? objectMapper.createObjectNode() : cur;
     }
 
     private JsonNode parseBody(String businessJson) {

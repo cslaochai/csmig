@@ -40,4 +40,9 @@ public class AlertsSummaryVO implements Serializable {
      * 最近失败交易流水明细
      */
     private List<GatewayLogListVO> recent;
+
+    /**
+     * 证书到期预警（即将到期 ≤90 天 / 已过期），提醒信息科换证
+     */
+    private List<CryptoCertVO> certAlerts;
 }

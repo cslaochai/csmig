@@ -66,12 +66,11 @@ his:
 
 开发文档在 `docs/00-开发文档`（与 cslk 同体例，全部为 Word 文档）：105 用户需求 → 101 需求规格 → 102 业务架构 → 104 概要设计 → 103 详细设计 → 106 使用说明。
 
-## 幂等防重与证书失效演示
+## 幂等防重与证书有效期校验
 
 - 幂等：`mip_idempotent` 已接线，按 `(msg_type, trade_no)` 唯一。成功过的交易重发时直接回放原回执、不再穿局端；处理中拒绝重复提交；失败允许重试（手工重发同样走这条）。
-- 证书过期/吊销：真实过期按证书 `notAfter` 校验；另提供演示开关（`application.yml` 的 `mig.crypto`）：
-  - `simulate-cert-status`：`VALID` / `EXPIRED` / `REVOKED`，非 VALID 时上送直接拒绝；
-  - `revoked-serials`：逗号分隔证书序列号（十六进制），验签时对端证书命中即拒绝。
+- 证书有效期：`buildEnvelope` 与验签均按证书 `notAfter` 用 `checkValidity()` 硬校验，过期直接拒绝（无开关）。到期前 90 天证书台账标 `EXPIRING`，启动日志打 WARN，告警摘要 `/admin/alerts/summary` 返回 `certAlerts`、告警页顶部提示信息科换证。
+- 吊销名单：`mig.crypto.revoked-serials`（逗号分隔十六进制序列号，手动维护，替代 CRL）；本端证书命中拒绝上送，对端证书命中拒绝验签。
 
 ## TODO（生产期）
 

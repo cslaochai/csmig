@@ -37,7 +37,7 @@ public class CryptoCertVO implements Serializable {
     /** 剩余天数；纯公钥或解析失败为 null */
     private Long daysLeft;
 
-    /** VALID / EXPIRING（≤30 天）/ EXPIRED / PUBLIC_KEY / MISSING / ERROR */
+    /** VALID / EXPIRING（≤90 天）/ EXPIRED / PUBLIC_KEY / MISSING / ERROR */
     private String status;
 
     /** 状态中文说明 */

@@ -60,9 +60,7 @@ mig:
     root-ca: classpath:crypto/root-ca.pem
     sub-ca: classpath:crypto/sub-ca.pem
     clock-skew-seconds: 300
-    # 演示用：模拟本端证书状态 VALID｜EXPIRED｜REVOKED（默认 VALID；非 VALID 时局端段封装直接拒绝）
-    simulate-cert-status: ${MIG_SIM_CERT_STATUS:VALID}
-    # 演示用：吊销的证书序列号（十六进制，逗号分隔；验签时对端证书命中即拒绝）
+    # 证书吊销名单（十六进制序列号，逗号分隔，手动维护；本端/对端证书命中即拒绝）
     revoked-serials: ""
   # ===== 登录鉴权（对齐 cslk HIS：SM2 口令加密 + BCrypt + JWT） =====
   jwt:

@@ -27,6 +27,8 @@ public class CertInspector {
     }
 
     private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    /** 到期前预警天数：给信息科留出向医保局申请换证的时间 */
+    public static final long EXPIRING_DAYS = 90;
 
     private CertInspector() {
     }
@@ -61,9 +63,9 @@ public class CertInspector {
             if (days < 0) {
                 vo.setStatus("EXPIRED");
                 vo.setStatusText("已过期 " + (-days) + " 天");
-            } else if (days <= 30) {
+            } else if (days <= EXPIRING_DAYS) {
                 vo.setStatus("EXPIRING");
-                vo.setStatusText("即将到期（剩 " + days + " 天）");
+                vo.setStatusText("即将到期（剩 " + days + " 天，请提前换证）");
             } else {
                 vo.setStatus("VALID");
                 vo.setStatusText("有效（剩 " + days + " 天）");

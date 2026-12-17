@@ -184,23 +184,20 @@ public class SecMessageCrypto {
         }
     }
 
-    /** 本端证书是否可用：演示开关优先，其次真实有效期 */
+    /** 本端证书是否可用：真实有效期（notAfter）硬校验 + 吊销名单校验，无任何开关 */
     private void assertLocalCertUsable() {
-        String sim = props.getSimulateCertStatus();
-        if ("EXPIRED".equalsIgnoreCase(sim)) {
-            throw new IllegalStateException("本端证书已过期（模拟），医保局验签将拒绝");
-        }
-        if ("REVOKED".equalsIgnoreCase(sim)) {
-            throw new IllegalStateException("本端证书已被吊销（模拟），医保局验签将拒绝");
-        }
+        X509Certificate leaf = localChain.get(0);
         try {
-            localChain.get(0).checkValidity();
+            leaf.checkValidity();
         } catch (Exception e) {
             throw new IllegalStateException("本端证书不在有效期内：" + e.getMessage(), e);
         }
+        if (isRevoked(leaf.getSerialNumber().toString(16))) {
+            throw new IllegalStateException("本端证书已被吊销（序列号 " + leaf.getSerialNumber().toString(16) + "），拒绝上送");
+        }
     }
 
-    /** 对端证书序列号是否命中吊销清单（十六进制，逗号分隔） */
+    /** 证书序列号是否命中吊销名单（十六进制，逗号分隔） */
     private boolean isRevoked(String serialHex) {
         String list = props.getRevokedSerials();
         if (list == null || list.isBlank()) {
