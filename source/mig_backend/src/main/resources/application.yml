@@ -20,7 +20,7 @@ spring:
       maximum-pool-size: 10
       minimum-idle: 2
       connection-test-query: SELECT 1
-  # 启动不执行任何 DDL/数据初始化：db/schema.sql 由人工线下执行
+  # 启动不执行任何 DDL/数据初始化：库表由 docs/02-初始化DDL 线下执行（00_import_all.sql）
   sql:
     init:
       mode: never
@@ -60,6 +60,29 @@ mig:
     recer-sys-code: MSS-AGENT
     # 接口规范版本
     infver: V1.2.02
+  # ===== 签到会话（9001/9002） =====
+  # 签到拿 sign_no，之后每笔交易报文头都带它；签退后当日不再放行。
+  # 三条自动路径：启动签、每日 cron、营业时段每 5 分钟巡检补签。日常没有人需要点按钮。
+  sign:
+    enabled: ${MIG_SIGN_ENABLED:true}
+    # 未签到是否拒绝业务交易；false = 只告警不拦，用于灰度观察
+    enforce: ${MIG_SIGN_ENFORCE:true}
+    on-startup: true
+    # 默认 06:30，早于门诊开诊
+    cron: "0 30 6 * * ?"
+  # ===== 日对账（3201 总账 → 不平自动拉 3202 定位） =====
+  recon:
+    enabled: ${MIG_RECON_ENABLED:true}
+    # 默认 01:30 对前一日
+    cron: "0 30 1 * * ?"
+  # ===== 目录对照（院内码 ↔ 医保码） =====
+  # 默认 observe：结算时只补分类、只记「撞见但没对上」，不改报文、不拒单。
+  # 观察一段时间看清真实缺口，再考虑把未对照升级为拦截。
+  dict:
+    enabled: ${MIG_DICT_ENABLED:true}
+    observe: ${MIG_DICT_OBSERVE:true}
+    # 默认 02:10 从局端拉对照（1316）
+    sync-cron: "0 10 2 * * ?"
   # 局端段加签加密开关（true=SM2签名+SM4数字信封+证书验签；false=透传明文，开发期）。院内段恒为明文
   crypto:
     enabled: ${MIG_CRYPTO_ENABLED:true}

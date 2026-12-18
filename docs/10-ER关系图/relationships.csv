@@ -1,18 +1,12 @@
-序号,域,子表,子表注释,外键列,列注释,父表,父主键列,基数,可空,验证层级,非空值数,命中数,覆盖率,证据,并列候选
-1,2,mip_audit_log,操作审计日志,username,操作人账号,mip_sys_user,username,||--o{,是,N-命名+数据验证,59,59,100.0%,同名字段关联，库中无外键；取不到登录态时记 anonymous,anonymous 不落用户表
-2,4,mip_settle_detail,结算费用明细,order_id,所属结算单ID,mip_settle_order,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,明细按结算单聚合；settle_no 另做冗余直查,
-3,4,mip_settle_order,医保结算单,req_log_id,发起结算的流水ID,mip_gateway_log,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,结算单回挂发起它的那笔交易流水,
-4,4,mip_idempotent,交易幂等键,log_id,首笔落库的流水ID,mip_gateway_log,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,幂等键指向首笔落库流水,
-5,5,mip_recon_detail,局端对账明细,batch_id,所属批次ID,mip_recon_batch,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,局端明细按批次导入,
-6,5,mip_recon_diff,对账差异,batch_id,所属批次ID,mip_recon_batch,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,差异由批次比对产生,
-7,5,mip_recon_diff,对账差异,settle_no,结算单号,mip_settle_order,settle_no,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,差异回挂我方结算单；局端独有时为空,
-8,5,mip_recon_confirm,对账确认,batch_id,对账批次ID,mip_recon_batch,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,一天一次确认，挂当日批次,
-9,6,mip_resend_task,重发补偿任务,src_log_id,原失败流水ID,mip_gateway_log,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,补偿任务由失败流水派生,
-10,6,mip_reversal,冲正撤销记录,orig_settle_no,原结算单号,mip_settle_order,settle_no,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,冲正必须指向原结算单,
-11,7,mip_dict_change,目录变更流水,version_id,所属版本ID,mip_dict_version,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,变更流水归属于某个版本,
-12,7,mip_dict_sync_task,目录同步任务,version_id,生成的版本ID,mip_dict_version,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,一次同步生成一个版本,
-13,7,mip_dict_change,目录变更流水,medi_code,医保编码,mip_dict_cache,medi_code,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,变更按医保编码对照当前快照；快照里可能还没有,
-14,7,mip_alert_event,告警事件,rule_id,命中规则ID,mip_alert_rule,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,事件由规则命中产生,
-15,7,mip_alert_notify,告警通知记录,event_id,告警事件ID,mip_alert_event,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,一个事件可多渠道通知,
-16,8,mip_key_rotate_log,密钥轮换记录,cert_id,新证书ID,mip_cert,id,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,轮换记录指向新证书,
-17,8,mip_dept,科室备案,org_code,所属机构编码,mip_org,org_code,}o--||,是,N-命名+语义推断（无数据验证）,0,0,0.0%,科室挂在机构下,
+from,to,cardinality,join,note
+mip_settle_detail,mip_settle_order,N:1,order_id->id,明细按结算单聚合
+mip_settle_order,mip_gateway_log,N:1,req_log_id->id,结算单回挂发起它的交易流水
+mip_idempotent,mip_gateway_log,N:1,log_id->id,幂等键指向首笔落库流水
+mip_sign_log,mip_gateway_log,N:1,log_id->id,签到也是一次报文，也有流水
+mip_audit_log,mip_sys_user,N:1,username->username,审计按账号名关联，不做外键
+mip_settle_order,mip_idempotent,1:1,trade_no=trade_no,同一笔业务的两面
+mip_settle_detail,mip_settle_order,N:1,settle_no=settle_no,冗余列，按单号直查免回表
+mip_recon_diff,mip_recon_month,N:1,recon_id->id,差异按对账批次聚合
+mip_recon_diff,mip_settle_order,N:1,settle_no->settle_no,差异定位到具体结算单
+mip_settle_detail,mip_dict_cache,N:1,his_code->his_code,结算时按院内码查对照补分类与自付比例（取 cur_flag=1 的当前版本）
+mip_precheck,mip_gateway_log,N:1,req_log_id->id,审核结论回挂 3101/3102 那一次交易流水

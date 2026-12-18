@@ -1,6 +1,7 @@
 package com.mig.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,22 +13,35 @@ import com.mig.config.GatewayConfig;
 import com.mig.dto.AlertRuleUpsertDTO;
 import com.mig.dto.AuditPageQueryDTO;
 import com.mig.dto.DailySummaryQueryDTO;
+import com.mig.dto.DictBindDTO;
 import com.mig.dto.DictDownloadQueryDTO;
 import com.mig.dto.DictPageQueryDTO;
 import com.mig.dto.DictUpsertDTO;
 import com.mig.dto.GatewayLogPageQueryDTO;
 import com.mig.dto.ReconExportQueryDTO;
+import com.mig.dto.ReconDiffHandleDTO;
 import com.mig.dto.ReconSummaryQueryDTO;
+import com.mig.dto.SettlePageQueryDTO;
 import com.mig.entity.AlertRule;
 import com.mig.entity.AuditLog;
 import com.mig.entity.DictCache;
 import com.mig.entity.GatewayLog;
+import com.mig.entity.ReconMonth;
+import com.mig.entity.SettleDetail;
+import com.mig.entity.SettleOrder;
 import com.mig.mapper.AlertRuleMapper;
 import com.mig.mapper.AuditLogMapper;
 import com.mig.mapper.DictCacheMapper;
 import com.mig.mapper.GatewayLogMapper;
+import com.mig.mapper.ReconMonthMapper;
+import com.mig.mapper.SettleDetailMapper;
+import com.mig.mapper.SettleOrderMapper;
 import com.mig.service.AuditService;
+import com.mig.service.DictMapService;
 import com.mig.service.GatewayForwardService;
+import com.mig.service.PrecheckService;
+import com.mig.service.ReconService;
+import com.mig.service.SignService;
 import com.mig.vo.AlertRuleVO;
 import com.mig.vo.AlertsSummaryVO;
 import com.mig.vo.AuditLogListVO;
@@ -36,10 +50,19 @@ import com.mig.vo.CryptoCertVO;
 import com.mig.vo.DailySummaryVO;
 import com.mig.vo.DictCacheVO;
 import com.mig.vo.DictDownloadResultVO;
+import com.mig.vo.DictMapOverviewVO;
+import com.mig.vo.DictSyncResultVO;
 import com.mig.vo.DictTypeStatVO;
 import com.mig.vo.GatewayLogListVO;
 import com.mig.vo.MsgTypeStatVO;
+import com.mig.vo.PrecheckVO;
+import com.mig.vo.ReconDiffVO;
+import com.mig.vo.ReconMonthVO;
 import com.mig.vo.ReconSummaryVO;
+import com.mig.vo.SettleDetailVO;
+import com.mig.vo.SettleOrderDetailVO;
+import com.mig.vo.SettleOrderVO;
+import com.mig.vo.SignStatusVO;
 import com.mig.vo.TodayStatsVO;
 import com.mig.vo.UpstreamConfigVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -83,8 +106,15 @@ public class AdminController {
     private final DictCacheMapper dictMapper;
     private final AuditLogMapper auditMapper;
     private final AlertRuleMapper alertRuleMapper;
+    private final SettleOrderMapper settleOrderMapper;
+    private final SettleDetailMapper settleDetailMapper;
+    private final ReconMonthMapper reconMonthMapper;
     private final AuditService auditService;
     private final GatewayForwardService forwardService;
+    private final SignService signService;
+    private final ReconService reconService;
+    private final DictMapService dictMapService;
+    private final PrecheckService precheckService;
     private final GatewayConfig.UpstreamProps upstreamProps;
     private final CryptoProperties cryptoProperties;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -465,6 +495,220 @@ public class AdminController {
         return Result.success(vo);
     }
 
+    // ---------- ⑫-2 目录对照：对照率、待对照清单、1316 拉取、3301 上传、人工补录 ----------
+
+    /** 对照率 + 待对照 TOP10（按被结算撞见次数排序，撞得最多的先补） */
+    @GetMapping("/dict-map/overview")
+    public Result<DictMapOverviewVO> dictMapOverview() {
+        return Result.success(dictMapService.overview());
+    }
+
+    /** 待对照清单：结算时撞见但没对上的院内码，只读不改结算 */
+    @GetMapping("/dict-map/pending")
+    public Result<PageResult<DictCacheVO>> dictMapPending(@Valid DictPageQueryDTO query) {
+        LambdaQueryWrapper<DictCache> q = new LambdaQueryWrapper<>();
+        q.isNotNull(DictCache::getHisCode)
+                .eq(DictCache::getCurFlag, 1)
+                .eq(DictCache::getMatchStatus, 0);
+        if (query.getDictType() != null && !query.getDictType().isBlank()) {
+            q.eq(DictCache::getDictType, query.getDictType());
+        }
+        if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
+            String keyword = query.getKeyword().trim();
+            q.and(w -> w.like(DictCache::getHisCode, keyword).or()
+                    .like(DictCache::getHisName, keyword).or()
+                    .like(DictCache::getMediCode, keyword).or()
+                    .like(DictCache::getMediName, keyword));
+        }
+        q.orderByDesc(DictCache::getSeenCnt).orderByDesc(DictCache::getLastSeenAt);
+        return Result.success(pageOfVO(dictMapper.selectPage(toPage(query), q), AdminController::toDictVO));
+    }
+
+    /** 从局端拉对照关系（1316），换码自动关旧起新 */
+    @PostMapping("/dict-map/sync")
+    public Result<DictSyncResultVO> dictMapSync(HttpServletRequest request) {
+        DictSyncResultVO vo = dictMapService.syncFromUpstream();
+        auditService.record(request, "DICT_MAP_SYNC", "1316",
+                "拉取局端对照 1316：共" + vo.getTotal() + "条，新增" + vo.getInserted()
+                        + " 更新" + vo.getUpdated()
+                        + (vo.getErrMsg() == null ? "" : "，失败：" + vo.getErrMsg()));
+        return Result.success(vo);
+    }
+
+    /** 把本地对照推给局端（3301）；不传 ids 就推全部已对照行 */
+    @PostMapping("/dict-map/push")
+    public Result<DictSyncResultVO> dictMapPush(@RequestParam(required = false) List<Long> ids,
+                                                HttpServletRequest request) {
+        DictSyncResultVO vo = dictMapService.pushToUpstream(ids);
+        auditService.record(request, "DICT_MAP_PUSH", "3301",
+                "上传对照 3301：共" + vo.getTotal() + "条，局端受理" + vo.getInserted()
+                        + (vo.getErrMsg() == null ? "" : "，失败：" + vo.getErrMsg()));
+        return Result.success(vo);
+    }
+
+    /** 人工补一条对照：填上医保码就转已对照，换码则关旧起新 */
+    @PutMapping("/dict-map/{id}/bind")
+    public Result<Void> dictMapBind(@PathVariable Long id, @RequestBody @Valid DictBindDTO dto,
+                                    HttpServletRequest request) {
+        dictMapService.bind(id, dto.getDictType(), dto.getMediCode(), dto.getMediName(), dto.getPayClass(),
+                dto.getSelfRatio(), dto.getLimitPrice(), dto.getRemark());
+        auditService.record(request, "DICT_MAP_BIND", "dict:" + id,
+                "人工补对照 " + dto.getMediCode() + " " + dto.getMediName());
+        return Result.<Void>success(null);
+    }
+
+    // ---------- ⑬ 签到会话：今天能不能交易，一眼看清 ----------
+
+    @GetMapping("/sign/status")
+    public Result<SignStatusVO> signStatus() {
+        return Result.success(signService.status());
+    }
+
+    /** 手动签到：只在自动签到连续失败、问题已修复后兜底用，日常不需要点 */
+    @PostMapping("/sign/in")
+    public Result<SignStatusVO> signIn(HttpServletRequest request) {
+        SignService.SignResult r = signService.signIn("管理端手动");
+        auditService.record(request, "SIGN_IN", "9001",
+                r.success ? "手动签到成功 sign_no=" + r.signNo : "手动签到失败：" + r.errMsg);
+        if (!r.success) {
+            return Result.error(502, "签到失败：" + r.errMsg);
+        }
+        return Result.success("签到成功", signService.status());
+    }
+
+    /** 手动签退：签退后当日业务交易一律拒绝，正常由晚间作业触发 */
+    @PostMapping("/sign/out")
+    public Result<SignStatusVO> signOut(HttpServletRequest request) {
+        SignService.SignResult r = signService.signOut("管理端手动");
+        auditService.record(request, "SIGN_OUT", "9002",
+                r.success ? "手动签退成功" : "手动签退失败：" + r.errMsg);
+        if (!r.success) {
+            return Result.error(502, "签退失败：" + r.errMsg);
+        }
+        return Result.success("已签退，当日交易已关闭", signService.status());
+    }
+
+    // ---------- ⑭ 结算单：前置机观测到的每一笔结算 ----------
+
+    @GetMapping("/settle/page")
+    public Result<PageResult<SettleOrderVO>> settlePage(@Valid SettlePageQueryDTO query) {
+        LambdaQueryWrapper<SettleOrder> q = new LambdaQueryWrapper<>();
+        if (query.getSettleType() != null && !query.getSettleType().isBlank()) {
+            q.eq(SettleOrder::getSettleType, query.getSettleType());
+        }
+        if (query.getStatus() != null) {
+            q.eq(SettleOrder::getStatus, query.getStatus());
+        }
+        if (query.getDate() != null && !query.getDate().isBlank()) {
+            LocalDateTime ds = LocalDate.parse(query.getDate()).atStartOfDay();
+            q.ge(SettleOrder::getSettleTime, ds).lt(SettleOrder::getSettleTime, ds.plusDays(1));
+        }
+        String kw = query.getKeyword();
+        if (kw != null && !kw.isBlank()) {
+            q.and(w -> w.like(SettleOrder::getSettleNo, kw).or()
+                    .like(SettleOrder::getTradeNo, kw).or()
+                    .like(SettleOrder::getPatientName, kw));
+        }
+        q.orderByDesc(SettleOrder::getId);
+        return Result.success(pageOfVO(settleOrderMapper.selectPage(toPage(query), q), AdminController::toSettleVO));
+    }
+
+    @GetMapping("/settle/{id}")
+    public Result<SettleOrderDetailVO> settleDetail(@PathVariable Long id) {
+        SettleOrder order = settleOrderMapper.selectById(id);
+        if (order == null) {
+            throw new IllegalArgumentException("结算单不存在");
+        }
+        SettleOrderDetailVO vo = new SettleOrderDetailVO();
+        vo.setOrder(toSettleVO(order));
+        vo.setDetails(settleDetailMapper.selectList(new LambdaQueryWrapper<SettleDetail>()
+                        .eq(SettleDetail::getOrderId, id).orderByAsc(SettleDetail::getItemSeq))
+                .stream().map(AdminController::toSettleDetailVO).toList());
+        return Result.success(vo);
+    }
+
+    // ---------- ⑮ 对账：3201 总账 vs 我方结算单 ----------
+
+    /** 手动跑对账；不传账期默认昨天 */
+    @PostMapping("/recon/run")
+    public Result<ReconMonthVO> reconRun(@RequestParam(required = false) String begin,
+                                         @RequestParam(required = false) String end,
+                                         HttpServletRequest request) {
+        LocalDate b = begin == null || begin.isBlank() ? LocalDate.now().minusDays(1) : LocalDate.parse(begin);
+        LocalDate e = end == null || end.isBlank() ? b : LocalDate.parse(end);
+        ReconMonthVO vo = reconService.run(b, e);
+        boolean flat = vo.getStatus() != null && vo.getStatus() == 1;
+        auditService.record(request, "RECON_RUN", b + "~" + e,
+                (flat ? "对账平：" : "对账不平：") + "我方" + vo.getOurCount() + "笔/" + vo.getOurTotal()
+                        + "元，局端" + vo.getTheirCount() + "笔/" + vo.getTheirTotal()
+                        + "元，差异" + vo.getDiffCount() + "笔");
+        return Result.success(vo);
+    }
+
+    @GetMapping("/recon/page")
+    public Result<List<ReconMonthVO>> reconPage(@RequestParam(required = false) String begin,
+                                                @RequestParam(required = false) String end) {
+        LambdaQueryWrapper<ReconMonth> q = new LambdaQueryWrapper<>();
+        if (begin != null && !begin.isBlank()) {
+            q.ge(ReconMonth::getBegnDate, LocalDate.parse(begin));
+        }
+        if (end != null && !end.isBlank()) {
+            q.le(ReconMonth::getEndDate, LocalDate.parse(end));
+        }
+        q.orderByDesc(ReconMonth::getBegnDate).last("LIMIT 60");
+        return Result.success(reconMonthMapper.selectList(q).stream().map(AdminController::toReconVO).toList());
+    }
+
+    @GetMapping("/recon/{id}/diffs")
+    public Result<List<ReconDiffVO>> reconDiffs(@PathVariable Long id) {
+        return Result.success(reconService.diffs(id).stream().map(AdminController::toReconDiffVO).toList());
+    }
+
+    @PutMapping("/recon/diff/{id}")
+    public Result<Void> reconHandle(@PathVariable Long id,
+                                    @RequestBody @Valid ReconDiffHandleDTO dto,
+                                    HttpServletRequest request) {
+        reconService.handleDiff(id, dto.getHandleStatus(), dto.getHandleNote());
+        auditService.record(request, "RECON_DIFF", String.valueOf(id),
+                (dto.getHandleStatus() == 1 ? "标记已处理：" : "标记已忽略：") + dto.getHandleNote());
+        return Result.success("已更新", null);
+    }
+
+    @PutMapping("/recon/{id}/confirm")
+    public Result<ReconMonthVO> reconConfirm(@PathVariable Long id, HttpServletRequest request) {
+        Object who = request.getAttribute("currentUsername");
+        ReconMonthVO vo = reconService.confirm(id, who == null ? "unknown" : who.toString());
+        auditService.record(request, "RECON_CONFIRM", String.valueOf(id),
+                "确认对账 " + vo.getBegnDate() + "~" + vo.getEndDate());
+        return Result.success(vo);
+    }
+
+    // ---------- ⑯ 事前事中审核：3101/3102 结论台账 ----------
+
+    /** 审核台账，默认最近 7 天。违规明细以结构化数组返回。 */
+    @GetMapping("/precheck/page")
+    public Result<PageResult<PrecheckVO>> precheckPage(@RequestParam(required = false) String begin,
+                                                       @RequestParam(required = false) String end,
+                                                       @RequestParam(required = false) Integer result,
+                                                       @RequestParam(required = false) String stage,
+                                                       @RequestParam(required = false) String bizNo,
+                                                       @RequestParam(defaultValue = "1") long pageNum,
+                                                       @RequestParam(defaultValue = "20") long pageSize) {
+        LocalDate e = end == null || end.isBlank() ? LocalDate.now() : LocalDate.parse(end);
+        LocalDate b = begin == null || begin.isBlank() ? e.minusDays(6) : LocalDate.parse(begin);
+        IPage<PrecheckVO> p = precheckService.page(b, e, result, stage, bizNo, pageNum, pageSize);
+        return Result.success(PageResult.of(p.getTotal(), p.getCurrent(), p.getSize(), p.getPages(), p.getRecords()));
+    }
+
+    /** 审核概览 + 按规则聚合：哪条规则触发最多、涉及多少钱、多少条还没处置 */
+    @GetMapping("/precheck/stats")
+    public Result<Map<String, Object>> precheckStats(@RequestParam(required = false) String begin,
+                                                     @RequestParam(required = false) String end) {
+        LocalDate b = begin == null || begin.isBlank() ? null : LocalDate.parse(begin);
+        LocalDate e = end == null || end.isBlank() ? null : LocalDate.parse(end);
+        return Result.success(precheckService.overview(b, e));
+    }
+
     // ---------- 私有辅助 ----------
 
     /** 解析医保局目录下载响应：code=200 且 data.infcode=0，否则抛错 */
@@ -568,6 +812,30 @@ public class AdminController {
 
     private static AlertRuleVO toRuleVO(AlertRule row) {
         AlertRuleVO vo = new AlertRuleVO();
+        BeanUtils.copyProperties(row, vo);
+        return vo;
+    }
+
+    private static SettleOrderVO toSettleVO(SettleOrder row) {
+        SettleOrderVO vo = new SettleOrderVO();
+        BeanUtils.copyProperties(row, vo);
+        return vo;
+    }
+
+    private static SettleDetailVO toSettleDetailVO(SettleDetail row) {
+        SettleDetailVO vo = new SettleDetailVO();
+        BeanUtils.copyProperties(row, vo);
+        return vo;
+    }
+
+    private static ReconMonthVO toReconVO(ReconMonth row) {
+        ReconMonthVO vo = new ReconMonthVO();
+        BeanUtils.copyProperties(row, vo);
+        return vo;
+    }
+
+    private static ReconDiffVO toReconDiffVO(com.mig.entity.ReconDiff row) {
+        ReconDiffVO vo = new ReconDiffVO();
         BeanUtils.copyProperties(row, vo);
         return vo;
     }

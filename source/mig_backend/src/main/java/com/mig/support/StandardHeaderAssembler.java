@@ -30,12 +30,24 @@ public class StandardHeaderAssembler {
     private final GatewayConfig.HeadProps headProps;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    /**
+     * 当前签到流水号来源（由 SignService 在启动时注入）。
+     * 签到交易本身不带 sign_no，签到之后的每笔交易都要带；supplier 返回 null 时留空，
+     * 由 SignService 的未签到拦截提前拦住，不会把空值发到局端。
+     */
+    private volatile java.util.function.Supplier<String> signNoSupplier;
+
     /** msgid 当日顺序号：演示环境单机内存序号，按日重置，不依赖 Redis */
     private final AtomicLong seq = new AtomicLong(0);
     private volatile String seqDay = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE);
 
     public StandardHeaderAssembler(GatewayConfig.HeadProps headProps) {
         this.headProps = headProps;
+    }
+
+    /** 由 SignService 在启动时注入，用于把当日签到流水号带进报文头 */
+    public void setSignNoSupplier(java.util.function.Supplier<String> signNoSupplier) {
+        this.signNoSupplier = signNoSupplier;
     }
 
     /**
@@ -56,6 +68,11 @@ public class StandardHeaderAssembler {
         head.put("recer_sys_code", headProps.getRecerSysCode());
         head.put("infver", headProps.getInfver());
         head.put("signtype", "SM2");
+        // 报文头第 17 位：交易签到流水号。签到/签退自身不带，其余交易一律带当日签到的 sign_no
+        if (!"9001".equals(infno) && !"9002".equals(infno)) {
+            String signNo = signNoSupplier == null ? null : signNoSupplier.get();
+            head.put("sign_no", signNo == null ? "" : signNo);
+        }
         // 占位：生产按国标对 data 字段 ASCII 排序拼 k=v& 串后做 SM2 签名回填
         head.put("cainfo", "");
         head.set("data", bodyNode);

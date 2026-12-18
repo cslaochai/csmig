@@ -1,565 +1,168 @@
-# csmig 全库 E-R 关系（按域）
+# 表清单（按域）· 12 张
 
-库：`mip_gateway`  ·  25 张表  ·  8 个域  ·  17 条推断关系（其中 1 条有数据验证）。
+> 现行口径：`mip_gateway` 共 **12 张表 / 7 域 / 11 条关系**。
+> 字段一律看 `docs/02-初始化DDL` 对应脚本，本文件只回答「这张表为什么存在、不建会怎样」。
+> 交互版：`index.html`（点表看说明）。
 
-> 库里没有外键、没有触发器，所有连线都是静态推断，不是数据库约束。多态列（`audit.target`）不画线，见文末。
-> 新增的 20 张表对应「闭环缺的那几条链路」：单据、对账、补偿、目录版本、告警事件、证书与主数据。表建了不等于闭环成立——状态流转要写进代码才算。
-> **每张表为什么存在、回答什么问题、不建会怎样，见 `01-项目文档/02-设计文档/03-表说明.md`；本文件只讲库内连线，不讲业务意义。**
+## 一句话总览
 
-## 分域索引
+前置机只做五件事：**把报文送出去（通道）、把结果记下来（单据）、把今天能不能交易说清楚（会话）、把两边的账对上（对账）、把局端的审核结论留住（审核）**。12 张表就是这五件事的落点，没有一张是为了"看起来完整"。
 
-| 域 | 表 | 本域关系 | 上游参照表 |
-| --- | --- | ---: | ---: |
-| 01 交易网关 | `mip_gateway_log` | 0 | 0 |
-| 02 管理后台与审计 | `mip_sys_user`、`mip_audit_log` | 1 | 0 |
-| 03 基础配置 | `mip_dict_cache`、`mip_alert_rule` | 0 | 0 |
-| 04 交易与单据 | `mip_idempotent`、`mip_settle_order`、`mip_settle_detail` | 1 | 1 |
-| 05 对账 | `mip_recon_batch`、`mip_recon_detail`、`mip_recon_diff`、`mip_recon_confirm` | 3 | 1 |
-| 06 补偿 | `mip_resend_task`、`mip_reversal` | 0 | 2 |
-| 07 目录版本与告警事件 | `mip_dict_version`、`mip_dict_change`、`mip_dict_sync_task`、`mip_alert_event`、`mip_alert_notify` | 3 | 2 |
-| 08 证书与主数据 | `mip_cert`、`mip_key_rotate_log`、`mip_org`、`mip_dept`、`mip_doctor`、`mip_msg_template` | 2 | 0 |
+## 1. 网关通道（1 张）
 
-## 01 交易网关
+| 表 | 它回答什么 | 不建会怎样 |
+|---|---|---|
+| `mip_gateway_log` | 这笔交易发了什么、局端回了什么、多久、成没成 | 出事只能翻应用日志；对账没有原始依据 |
 
-事实中心。每笔 HIS→局端调用落一行，失败也落。本域 1 表，0 条库内关系。
+被 4 张表引用（`idempotent.log_id`、`settle_order.req_log_id`、`sign_log.log_id`、`precheck.req_log_id`），是整条链路的锚点。
 
-| 表 | 注释 | 要点 |
-| --- | --- | --- |
-| `mip_gateway_log` | 前置机网关日志 | 事实中心，一请求一行；trade_no 不唯一，重发/撤销会产生同号多行 |
+## 2. 系统与鉴权（2 张）
 
-```mermaid
-erDiagram
-  mip_gateway_log["前置机网关日志 · mip_gateway_log"] {
-    BIGINT id "主键ID（雪花）"
-    VARCHAR msg_type "报文类型/交易编号"
-    VARCHAR trade_no "业务幂等号，取不到记 -"
-    TINYINT success "0-失败 1-成功"
-    INT cost_ms "上游耗时ms"
-    MEDIUMTEXT request_body "请求业务明文"
-    MEDIUMTEXT request_raw "请求密文信封"
-    MEDIUMTEXT response_body "回执业务明文"
-    MEDIUMTEXT response_raw "回执密文信封"
-    VARCHAR err_msg "失败原因"
-    DATETIME created_at "落库时间"
-  }
-```
+| 表 | 它回答什么 | 不建会怎样 |
+|---|---|---|
+| `mip_sys_user` | 谁能登录管理端、什么角色 | 后台裸奔 |
+| `mip_audit_log` | 这次改配置/导对账/手动签到是谁做的 | 出问题只能猜，等保不过 |
 
-风险：容量与查询是唯一隐患：一请求一行还带明密文双份，缺分区与归档。
+## 3. 目录与告警（2 张）
 
-## 02 管理后台与审计
+| 表 | 它回答什么 | 不建会怎样 |
+|---|---|---|
+| `mip_dict_cache` | 这个院内项目对的是哪个医保码、甲还是乙、先自付多少、什么时候换的码 | 结算只能盲报：码错照样扣款，明细分类全是 OTHER，差异定位不到项目 |
+| `mip_alert_rule` | 什么情况算异常、阈值多少 | 阈值写死在代码里，换医院就要改代码 |
 
-登录账号与操作留痕，单角色。本域 2 表，1 条库内关系。
+`mip_dict_cache` 一表两用，靠 `his_code` 是否为空区分：
 
-| 表 | 注释 | 要点 |
-| --- | --- | --- |
-| `mip_sys_user` | 前置机管理用户 | 单角色；不建角色表是刻意简化，见需求 NR-04 |
-| `mip_audit_log` | 操作审计日志 | 只增不改；target 是四类对象的公共列 |
+- **无院内码**：目录下载（1301/1302/1303）落进来的医保侧行，回答"医保有什么"；
+- **有院内码**：院内码 ↔ 医保码的对照，回答"我们报的这个码局端算成什么"。
 
-```mermaid
-erDiagram
-  mip_sys_user["前置机管理用户 · mip_sys_user"] {
-    BIGINT id "主键ID"
-    VARCHAR username "登录账号（唯一）"
-    VARCHAR password "BCrypt哈希"
-    VARCHAR real_name "姓名"
-    VARCHAR role_code "角色编码，当前只有ADMIN"
-    TINYINT status "1-启用 0-禁用"
-    DATETIME last_login_time "最近登录时间"
-    VARCHAR last_login_ip "最近登录IP"
-    DATETIME created_at "创建时间"
-  }
-  mip_audit_log["操作审计日志 · mip_audit_log"] {
-    BIGINT id "主键ID"
-    VARCHAR username "操作人账号"
-    VARCHAR action "LOGIN/RESEND/DICT_* 等"
-    VARCHAR target "多态操作对象"
-    VARCHAR detail "操作详情"
-    VARCHAR ip "来源IP"
-    DATETIME created_at "操作时间"
-  }
-  mip_sys_user ||--o{ mip_audit_log : "username → username · 同名字段关联，库中无外键；取不到登录态时记 anonymous"
-```
+一条对照带四样东西：匹配状态、甲乙类与自付比例、限价、生效时间段。换码不覆盖——老行 `cur_flag=0` + 失效日封存，新行另起 `eff_date`，历史结算单永远回得到当时的口径。
 
-风险：审计用账号名回挂，改名后历史行成孤儿；要强约束得加 user_id 并保留快照。
+结算时按 `his_code` 查一次对照：对上了就把 `item_type`、`self_pay_ratio` 补进明细；没对上就落一条 `source=4` 的待对照行，`seen_cnt` 记被撞见的次数，**只观察不拒单**。1316 每日 02:10 从局端拉对照，3301 可把本地对照推回去。
 
-## 03 基础配置
+## 4. 交易与单据（3 张，本轮补的第 6 域）
 
-目录当前快照与告警阈值。本域 2 表，0 条库内关系。
+| 表 | 它回答什么 | 不建会怎样 |
+|---|---|---|
+| `mip_idempotent` | 这笔业务是不是发过了 | 重发就重复扣个账 |
+| `mip_settle_order` | 这笔结算成没成、付了多少、撤没撤 | 退费找不到原单，对账没有我方数，申诉无凭证 |
+| `mip_settle_detail` | 这张单每项报了多少 | 差异定位不到项目，只能整单重报 |
 
-| 表 | 注释 | 要点 |
-| --- | --- | --- |
-| `mip_dict_cache` | 医保目录缓存 | 只是当天快照，历史版本在 mip_dict_version/mip_dict_change |
-| `mip_alert_rule` | 告警规则 | 只有规则；命中后的处理在 mip_alert_event |
+落单时机：`2207`/`2304` 回执 `infcode=0` 后由 `SettleRecordService` 写单；`2208`/`2305` 把原单改成 `status=2`。只落成功，失败没有单据可谈。
+
+## 5. 签到会话（1 张，本轮补的第 1 域）
+
+| 表 | 它回答什么 | 不建会怎样 |
+|---|---|---|
+| `mip_sign_log` | 今天签上没有、几点签的、没签上为什么 | 当天能不能交易没人知道，等第一笔业务被退回才发现 |
+
+签到由网关自己完成（启动签 / 06:30 定时 / 营业时段每 5 分钟巡检），没有人工按钮。会话在内存，历史在本表。
+
+## 6. 对账（2 张）
+
+| 表 | 它回答什么 | 不建会怎样 |
+|---|---|---|
+| `mip_recon_month` | 某账期我方与局端笔数、金额对不对得上 | 只能人拿两张表肉眼比，差异说不清算谁的 |
+| `mip_recon_diff` | 不平的是哪几张单、差多少、处理没有 | 只知道"不平"，工单发不下去 |
+
+跑法：每日 01:30 对前一日调 `3201`；不平再调 `3202` 拉明细，逐张比对后写成差异工单，四种类型——局端有我方无、我方有局端无、金额不符、状态不符。同一天重复跑幂等。
+
+## 7. 事前审核（1 张，本轮补的第 7 域）
+
+| 表 | 它回答什么 | 不建会怎样 |
+|---|---|---|
+| `mip_precheck` | 这笔在收费前/结算前被局端审出了什么、触发哪条规则、涉及多少钱、医生处置没有 | 审核结论只在 `gateway_log` 的响应原文里，医保办统计"哪条规则老触发"只能人肉数 JSON |
+
+`3101`（收费前）、`3102`（结算前）回执里的 `result / vola_cnt / volainfo` 由 `PrecheckService` 解析后落一行；`3103` 医生的处置意见按 `biz_no` 回写 `handle_status / handle_opinion`，形成"审出来 → 有没有处置"的闭环。
+
+三个口径决定：
+
+- **只落有结论的**：响应里有 `result` 才落；通道异常、签到未过没有审核结论，留流水就够。
+- **规则不拆表**：`volainfo` 原样存 JSON，用 `JSON_TABLE` 聚合。规则条数不固定，拆成子表会让一次审核变成 N 行，反而更难统计。
+- **与结算单无关**：审出来的单可能最后没人来结算，本表不依赖 `mip_settle_order`，两边不是一一对应。
+
+## 关系（11 条）
 
 ```mermaid
 erDiagram
-  mip_dict_cache["医保目录缓存 · mip_dict_cache"] {
-    BIGINT id "主键ID"
-    VARCHAR dict_type "DRUG/DIAG/MAT/IVD"
-    VARCHAR his_code "院内编码"
-    VARCHAR his_name "院内名称"
-    VARCHAR medi_code "医保编码"
-    VARCHAR medi_name "医保名称"
-    TINYINT match_status "0-未匹配 1-已匹配"
-    DATETIME updated_at "更新时间"
-  }
-  mip_alert_rule["告警规则 · mip_alert_rule"] {
-    BIGINT id "主键ID"
-    VARCHAR rule_type "FAIL_RATE/FAIL_COUNT/AVG_COST"
-    DECIMAL threshold "阈值"
-    TINYINT enabled "1-启用 0-停用"
-    VARCHAR remark "规则说明"
-    DATETIME created_at "创建时间"
-  }
+  mip_gateway_log ||--o{ mip_idempotent : "log_id"
+  mip_gateway_log ||--o{ mip_settle_order : "req_log_id"
+  mip_gateway_log ||--o{ mip_sign_log : "log_id"
+  mip_gateway_log ||--o{ mip_precheck : "req_log_id"
+  mip_sys_user ||--o{ mip_audit_log : "username"
+  mip_settle_order ||--o{ mip_settle_detail : "order_id"
+  mip_settle_order ||--|| mip_idempotent : "trade_no"
+  mip_dict_cache ||--o{ mip_settle_detail : "his_code"
+  mip_recon_month ||--o{ mip_recon_diff : "recon_id"
+  mip_settle_order ||--o{ mip_recon_diff : "settle_no"
 ```
 
-风险：两张都只是「现在」，历史分别在 07 域的版本/变更/事件表里。
+物理上无外键（与现网一致），以上为逻辑关系，见 `relationships.csv`。
 
-## 04 交易与单据
+## 为什么不是 5 张，也不是 25 张
 
-把流水归并成「单」，并给每笔交易上幂等锁。本域 3 表，1 条库内关系，2 条指向上游。
+- 5 张（原状）只有通道，没有单据和会话：业务闭环是断的。
+- 25 张里有 17 张是"设计出来但没人写代码"的空表：证书轮换、主数据、目录版本、告警事件、补偿队列——它们的职责要么在 PEM/局端/HIS 里，要么与"通道内自动重试"的新方向冲突。已删除脚本，等对应功能真正开发时再建。
+- 12 张是"每一张都有代码在读写"的集合：通道 1 + 鉴权 2 + 目录告警 2 + 交易单据 3 + 签到 1 + 对账 2 + 事前审核 1。
 
-| 表 | 注释 | 要点 |
-| --- | --- | --- |
-| `mip_idempotent` | 交易幂等键 | 唯一键是 (msg_type, trade_no)，重发复用原键，不新占一行 |
-| `mip_settle_order` | 医保结算单 | 从流水里归并出来的单；账务主账仍在 HIS，这里只是观测副本 |
-| `mip_settle_detail` | 结算费用明细 | 项目级构成；退费与稽核按此核对，不按单头估 |
+判断标准不是"业务覆盖全不全"，而是**通道上每一个会变化、且事后要回答的状态，有没有落点**。签到状态、结算单、对账差异、对照关系、审核结论，这五类状态一旦只留在内存或报文原文里，第二天就没人能复述。反过来，能由局端或 HIS 回答的问题（患者主数据、收费明细主账、排班），前置机不建表。
 
-```mermaid
-erDiagram
-  mip_idempotent["交易幂等键 · mip_idempotent"] {
-    BIGINT id "主键ID"
-    VARCHAR msg_type "报文类型（交易编号）"
-    VARCHAR trade_no "业务幂等号（HIS 传入）"
-    TINYINT state "0-处理中 1-成功 2-失败 3-已撤销"
-    BIGINT log_id "首笔落库的流水ID"
-    DATETIME first_seen "首次受理时间"
-    DATETIME updated_at "更新时间"
-  }
-  mip_settle_order["医保结算单 · mip_settle_order"] {
-    BIGINT id "主键ID"
-    VARCHAR settle_no "医保结算单号（唯一）"
-    VARCHAR his_settle_no "HIS 结算流水号"
-    VARCHAR org_code "机构/院区编码"
-    VARCHAR visit_no "就诊号"
-    VARCHAR patient_id "患者主索引"
-    VARCHAR patient_name "患者姓名"
-    VARCHAR id_card_mask "身份证掩码"
-    VARCHAR settle_type "OUTP-门诊 INP-住院"
-    VARCHAR med_type "医疗类别码"
-    DECIMAL total_amount "医疗总费用"
-    DECIMAL fund_pay "统筹基金支付"
-    DECIMAL acct_pay "个人账户支付"
-    DECIMAL cash_pay "个人现金支付"
-    DECIMAL self_pay "自费+自付合计"
-    TINYINT status "0-已受理 1-成功 2-已撤销 3-已退费"
-    BIGINT req_log_id "发起结算的流水ID"
-    DATETIME settle_time "结算完成时间"
-    DATETIME created_at "创建时间"
-    DATETIME updated_at "更新时间"
-  }
-  mip_settle_detail["结算费用明细 · mip_settle_detail"] {
-    BIGINT id "主键ID"
-    BIGINT order_id "所属结算单ID"
-    VARCHAR settle_no "结算单号（冗余）"
-    INT item_seq "明细序号"
-    VARCHAR item_type "DRUG/DIAG/MAT/IVD/OTHER"
-    VARCHAR his_code "院内项目编码"
-    VARCHAR his_name "院内项目名称"
-    VARCHAR medi_code "医保项目编码"
-    VARCHAR medi_name "医保项目名称"
-    VARCHAR spec "规格"
-    VARCHAR unit "单位"
-    DECIMAL qty "数量"
-    DECIMAL price "单价"
-    DECIMAL amount "金额"
-    DECIMAL self_pay_ratio "自付比例"
-    DECIMAL fund_pay "本明细基金支付"
-    DATETIME created_at "创建时间"
-  }
-  mip_gateway_log["前置机网关日志 · mip_gateway_log"] {
-    BIGINT id "主键ID（雪花）"
-  }
-  mip_settle_order }o--|| mip_settle_detail : "order_id → id · 明细按结算单聚合；settle_no 另做冗余直查"
-  mip_gateway_log }o--|| mip_settle_order : "req_log_id → id · 结算单回挂发起它的那笔交易流水"
-  mip_gateway_log }o--|| mip_idempotent : "log_id → id · 幂等键指向首笔落库流水"
-```
-
-风险：结算单与明细是观测副本，不是账务主账；金额口径与 HIS 不一致时以 HIS 为准。
-
-## 05 对账
-
-批次 → 局端明细 → 差异 → 确认，四步闭环。本域 4 表，3 条库内关系，1 条指向上游。
-
-| 表 | 注释 | 要点 |
-| --- | --- | --- |
-| `mip_recon_batch` | 对账批次 | 按「日 × 来源」唯一，同一份文件重导不会重复 |
-| `mip_recon_detail` | 局端对账明细 | 对账基准；row_no 留原文行号，对不上时能回文件定位 |
-| `mip_recon_diff` | 对账差异 | 全套里唯一需要人处理的表：状态机 + 处理人 + 结论 |
-| `mip_recon_confirm` | 对账确认 | 一天一条，财务签字留痕；飞检要的就是这张 |
-
-```mermaid
-erDiagram
-  mip_recon_batch["对账批次 · mip_recon_batch"] {
-    BIGINT id "主键ID"
-    DATE bill_date "业务日期"
-    VARCHAR source "MEDI-局端文件 OURS-我方汇总"
-    VARCHAR file_name "局端对账文件名"
-    VARCHAR file_md5 "文件MD5，防重复导入"
-    INT medi_count "局端笔数"
-    DECIMAL medi_amount "局端金额合计"
-    INT our_count "我方笔数"
-    DECIMAL our_amount "我方金额合计"
-    INT diff_count "差异笔数"
-    TINYINT status "0-待对账 1-对平 2-有差异 3-已确认"
-    DATETIME fetched_at "文件获取时间"
-    DATETIME finished_at "对账完成时间"
-    DATETIME created_at "创建时间"
-  }
-  mip_recon_detail["局端对账明细 · mip_recon_detail"] {
-    BIGINT id "主键ID"
-    BIGINT batch_id "所属批次ID"
-    DATE bill_date "业务日期"
-    INT row_no "文件行号"
-    VARCHAR settle_no "医保结算单号"
-    VARCHAR trade_no "交易号"
-    DECIMAL total_amount "医疗总费用"
-    DECIMAL fund_pay "统筹基金支付"
-    DECIMAL acct_pay "个人账户支付"
-    DECIMAL cash_pay "个人现金支付"
-    DATETIME settle_time "局端结算时间"
-    DATETIME created_at "创建时间"
-  }
-  mip_recon_diff["对账差异 · mip_recon_diff"] {
-    BIGINT id "主键ID"
-    BIGINT batch_id "所属批次ID"
-    DATE bill_date "业务日期"
-    VARCHAR settle_no "结算单号"
-    VARCHAR diff_type "OUR_ONLY/THEIR_ONLY/AMOUNT/STATUS"
-    DECIMAL our_amount "我方金额"
-    DECIMAL their_amount "局端金额"
-    DECIMAL diff_amount "差额（我方-局端）"
-    BIGINT our_log_id "我方结算流水ID"
-    TINYINT handle_status "0-待处理 1-处理中 2-已处理 3-挂账"
-    VARCHAR handle_type "OUR_FIX/THEIR_FIX/RESEND/REVERSAL/IGNORE"
-    VARCHAR handler "处理人账号"
-    DATETIME handle_time "处理时间"
-    VARCHAR conclusion "处理结论"
-    DATETIME created_at "创建时间"
-    DATETIME updated_at "更新时间"
-  }
-  mip_recon_confirm["对账确认 · mip_recon_confirm"] {
-    BIGINT id "主键ID"
-    DATE bill_date "业务日期（唯一）"
-    BIGINT batch_id "对账批次ID"
-    TINYINT confirm_result "1-对平 2-有差异已说明"
-    INT diff_count "确认时差异笔数"
-    DECIMAL diff_amount "确认时差异金额"
-    VARCHAR confirmer "确认人账号"
-    DATETIME confirm_time "确认时间"
-    VARCHAR remark "确认说明"
-    DATETIME created_at "创建时间"
-  }
-  mip_settle_order["医保结算单 · mip_settle_order"] {
-    BIGINT id "主键ID"
-    VARCHAR settle_no "医保结算单号（唯一）"
-  }
-  mip_recon_batch }o--|| mip_recon_detail : "batch_id → id · 局端明细按批次导入"
-  mip_recon_batch }o--|| mip_recon_diff : "batch_id → id · 差异由批次比对产生"
-  mip_recon_batch }o--|| mip_recon_confirm : "batch_id → id · 一天一次确认，挂当日批次"
-  mip_settle_order }o--|| mip_recon_diff : "settle_no → settle_no · 差异回挂我方结算单；局端独有时为空"
-```
-
-风险：差异表是唯一需要人处理的表；只建表不做状态流转，等于没闭环。
-
-## 06 补偿
-
-失败单的处理队列 + 成功单的冲正落点。本域 2 表，0 条库内关系，2 条指向上游。
-
-| 表 | 注释 | 要点 |
-| --- | --- | --- |
-| `mip_resend_task` | 重发补偿任务 | 显式队列，才答得上「还有多少笔挂着」 |
-| `mip_reversal` | 冲正撤销记录 | 退费链路的落点；没有它，退费只能靠流水反查 |
-
-```mermaid
-erDiagram
-  mip_resend_task["重发补偿任务 · mip_resend_task"] {
-    BIGINT id "主键ID"
-    BIGINT src_log_id "原失败流水ID"
-    VARCHAR msg_type "报文类型（冗余）"
-    VARCHAR trade_no "业务幂等号（冗余）"
-    VARCHAR reason "失败原因快照"
-    TINYINT status "0-待核查 1-已核查 2-已重发 3-已放弃"
-    TINYINT blocked "1-资金类被拦截"
-    INT attempt_count "已重发次数"
-    BIGINT last_log_id "最近一次重发流水ID"
-    VARCHAR operator "发起人"
-    VARCHAR checker "核查人"
-    VARCHAR remark "处理说明"
-    DATETIME created_at "创建时间"
-    DATETIME checked_at "核查时间"
-    DATETIME finished_at "结束时间"
-  }
-  mip_reversal["冲正撤销记录 · mip_reversal"] {
-    BIGINT id "主键ID"
-    VARCHAR reversal_no "撤销/冲正流水号（唯一）"
-    VARCHAR orig_settle_no "原结算单号"
-    VARCHAR orig_trade_no "原结算交易号"
-    VARCHAR org_code "机构/院区编码"
-    VARCHAR settle_type "OUTP-门诊 INP-住院"
-    DECIMAL amount "冲正金额"
-    VARCHAR reason "撤单原因"
-    TINYINT status "0-已受理 1-成功 2-失败"
-    BIGINT req_log_id "撤销交易流水ID"
-    DATETIME reversal_time "撤销完成时间"
-    VARCHAR err_msg "失败原因"
-    DATETIME created_at "创建时间"
-  }
-  mip_gateway_log["前置机网关日志 · mip_gateway_log"] {
-    BIGINT id "主键ID（雪花）"
-  }
-  mip_settle_order["医保结算单 · mip_settle_order"] {
-    BIGINT id "主键ID"
-    VARCHAR settle_no "医保结算单号（唯一）"
-  }
-  mip_gateway_log }o--|| mip_resend_task : "src_log_id → id · 补偿任务由失败流水派生"
-  mip_settle_order }o--|| mip_reversal : "orig_settle_no → settle_no · 冲正必须指向原结算单"
-```
-
-风险：资金类仍禁止在前置机重发，blocked=1 只做留痕，放行必须走人工核查。
-
-## 07 目录版本与告警事件
-
-目录按版本回放，告警从规则延到事件与通知。本域 5 表，3 条库内关系，2 条指向上游。
-
-| 表 | 注释 | 要点 |
-| --- | --- | --- |
-| `mip_dict_version` | 医保目录版本 | 任意日期可回放；「某日该编码在不在目录」靠它答 |
-| `mip_dict_change` | 目录变更流水 | 存前后快照，稽核时能按字段比对，不用猜 |
-| `mip_dict_sync_task` | 目录同步任务 | 批量同步不进流水口径，单独留执行记录 |
-| `mip_alert_event` | 告警事件 | 阈值留快照，规则改了也能复盘当时为什么告 |
-| `mip_alert_notify` | 告警通知记录 | 发了没发出去要能查，否则「告警没收到」说不清 |
-
-```mermaid
-erDiagram
-  mip_dict_version["医保目录版本 · mip_dict_version"] {
-    BIGINT id "主键ID"
-    VARCHAR dict_type "DRUG/DIAG/MAT/IVD"
-    VARCHAR version_no "版本号或批次号"
-    VARCHAR source_code "1301/1302/1305/1306"
-    DATE effective_date "生效日期"
-    INT total_count "本版条目数"
-    INT add_count "新增条数"
-    INT change_count "变更条数"
-    INT stop_count "停用条数"
-    TINYINT status "0-下载中 1-已生效 2-已作废"
-    DATETIME applied_at "生效时间"
-    DATETIME created_at "创建时间"
-  }
-  mip_dict_change["目录变更流水 · mip_dict_change"] {
-    BIGINT id "主键ID"
-    BIGINT version_id "所属版本ID"
-    VARCHAR dict_type "DRUG/DIAG/MAT/IVD"
-    VARCHAR medi_code "医保编码"
-    VARCHAR medi_name "医保名称"
-    VARCHAR change_type "ADD/UPDATE/STOP/RESTORE"
-    JSON before_json "变更前快照"
-    JSON after_json "变更后快照"
-    DATE effective_date "生效日期"
-    DATETIME changed_at "变更落地时间"
-  }
-  mip_dict_sync_task["目录同步任务 · mip_dict_sync_task"] {
-    BIGINT id "主键ID"
-    VARCHAR dict_type "DRUG/DIAG/MAT/IVD"
-    VARCHAR source_code "下载交易码"
-    VARCHAR trigger_type "MANUAL/SCHEDULE/RETRY"
-    TINYINT success "0-失败 1-成功"
-    INT row_count "写入/更新条数"
-    INT cost_ms "耗时毫秒"
-    BIGINT log_id "对应网关流水ID"
-    BIGINT version_id "生成的版本ID"
-    VARCHAR err_msg "失败原因"
-    DATETIME started_at "开始时间"
-    DATETIME finished_at "结束时间"
-  }
-  mip_alert_event["告警事件 · mip_alert_event"] {
-    BIGINT id "主键ID"
-    BIGINT rule_id "命中规则ID"
-    VARCHAR rule_type "FAIL_RATE/FAIL_COUNT/AVG_COST"
-    DECIMAL metric_value "命中时指标值"
-    DECIMAL threshold "命中时阈值"
-    TINYINT level "1-提示 2-警告 3-严重"
-    DATETIME window_start "统计窗口开始"
-    DATETIME window_end "统计窗口结束"
-    TINYINT status "0-未确认 1-已确认 2-已关闭"
-    VARCHAR handler "处理人账号"
-    DATETIME handle_time "处理时间"
-    VARCHAR remark "处理说明"
-    DATETIME created_at "触发时间"
-  }
-  mip_alert_notify["告警通知记录 · mip_alert_notify"] {
-    BIGINT id "主键ID"
-    BIGINT event_id "告警事件ID"
-    VARCHAR channel "SMS/WECOM/MAIL"
-    VARCHAR target "接收人/群/邮箱"
-    TINYINT success "0-失败 1-成功"
-    VARCHAR err_msg "失败原因"
-    DATETIME sent_at "发送时间"
-    DATETIME created_at "创建时间"
-  }
-  mip_dict_cache["医保目录缓存 · mip_dict_cache"] {
-    BIGINT id "主键ID"
-    VARCHAR medi_code "医保编码"
-  }
-  mip_alert_rule["告警规则 · mip_alert_rule"] {
-    BIGINT id "主键ID"
-  }
-  mip_dict_version }o--|| mip_dict_change : "version_id → id · 变更流水归属于某个版本"
-  mip_dict_version }o--|| mip_dict_sync_task : "version_id → id · 一次同步生成一个版本"
-  mip_alert_event }o--|| mip_alert_notify : "event_id → id · 一个事件可多渠道通知"
-  mip_dict_cache }o--|| mip_dict_change : "medi_code → medi_code · 变更按医保编码对照当前快照；快照里可能还没有"
-  mip_alert_rule }o--|| mip_alert_event : "rule_id → id · 事件由规则命中产生"
-```
-
-风险：版本与变更要靠下载任务真实写入；只建表不接 1301/1302/1305/1306，表会一直是空的。
-
-## 08 证书与主数据
-
-证书台账、轮换痕迹、机构/科室/医师备案、报文模板版本。本域 6 表，2 条库内关系。
-
-| 表 | 注释 | 要点 |
-| --- | --- | --- |
-| `mip_cert` | 证书台账 | 只存证书与公钥，私钥不入库不出机 |
-| `mip_key_rotate_log` | 密钥轮换记录 | 换过几次证、谁换的、旧序列号是什么，只能靠它 |
-| `mip_org` | 定点机构 | 一院多区时靠它分账；分账口径仍以 HIS 为准 |
-| `mip_dept` | 科室备案 | 唯一键是 (org_code, dept_code)，科室码在院内并不全局唯一 |
-| `mip_doctor` | 医师护士备案 | 存哈希不存明文；备案是医保硬要求，不备案的费用上传会被退 |
-| `mip_msg_template` | 报文模板版本 | 国标升版时新旧报文并存，靠版本号区分 |
-
-```mermaid
-erDiagram
-  mip_cert["证书台账 · mip_cert"] {
-    BIGINT id "主键ID"
-    VARCHAR cert_type "SIGN/CERT/MEDI_PUB/SUB_CA/ROOT_CA"
-    VARCHAR subject "证书主体 DN"
-    VARCHAR issuer "签发者 DN"
-    VARCHAR serial_no "证书序列号（唯一）"
-    VARCHAR key_alg "密钥算法（SM2）"
-    VARCHAR sign_alg "签名算法（SM3withSM2）"
-    VARCHAR fingerprint "SM3 指纹"
-    DATETIME not_before "生效时间"
-    DATETIME not_after "失效时间"
-    VARCHAR file_path "证书文件路径"
-    TINYINT status "0-有效 1-即将到期 2-已过期 3-已吊销"
-    DATETIME last_check_at "最近校验时间"
-    VARCHAR remark "备注"
-    DATETIME created_at "创建时间"
-    DATETIME updated_at "更新时间"
-  }
-  mip_key_rotate_log["密钥轮换记录 · mip_key_rotate_log"] {
-    BIGINT id "主键ID"
-    BIGINT cert_id "新证书ID"
-    VARCHAR cert_type "证书用途"
-    VARCHAR action "ROTATE/RENEW/REVOKE/IMPORT"
-    VARCHAR old_serial "旧证书序列号"
-    VARCHAR new_serial "新证书序列号"
-    VARCHAR operator "操作人账号"
-    DATETIME operate_time "操作时间"
-    VARCHAR reason "轮换原因"
-    BIGINT audit_log_id "对应审计记录ID"
-    DATETIME created_at "创建时间"
-  }
-  mip_org["定点机构 · mip_org"] {
-    BIGINT id "主键ID"
-    VARCHAR org_code "院内机构/院区编码（唯一）"
-    VARCHAR org_name "机构名称"
-    VARCHAR medi_org_code "医保定点机构编码"
-    VARCHAR parent_code "上级机构编码"
-    VARCHAR org_level "HQ/BRANCH/CLINIC"
-    TINYINT status "1-启用 0-停用"
-    VARCHAR remark "备注"
-    DATETIME created_at "创建时间"
-    DATETIME updated_at "更新时间"
-  }
-  mip_dept["科室备案 · mip_dept"] {
-    BIGINT id "主键ID"
-    VARCHAR org_code "所属机构编码"
-    VARCHAR dept_code "院内科室编码"
-    VARCHAR dept_name "科室名称"
-    VARCHAR medi_dept_code "医保科室编码"
-    VARCHAR dept_type "OUTP/INP/OTHER"
-    TINYINT status "1-启用 0-停用"
-    DATETIME created_at "创建时间"
-    DATETIME updated_at "更新时间"
-  }
-  mip_doctor["医师护士备案 · mip_doctor"] {
-    BIGINT id "主键ID"
-    VARCHAR doctor_code "院内人员编码（唯一）"
-    VARCHAR doctor_name "姓名"
-    VARCHAR id_card_hash "身份证号 SM3 摘要"
-    VARCHAR title_code "职称码"
-    VARCHAR practice_no "执业证书编号"
-    VARCHAR medi_doctor_code "医保备案编码"
-    VARCHAR dept_code "所属科室编码"
-    VARCHAR org_code "所属机构编码"
-    TINYINT status "1-启用 0-停用"
-    DATETIME created_at "创建时间"
-    DATETIME updated_at "更新时间"
-  }
-  mip_msg_template["报文模板版本 · mip_msg_template"] {
-    BIGINT id "主键ID"
-    VARCHAR msg_type "报文类型（交易编号）"
-    VARCHAR version "接口规范版本"
-    JSON schema_json "字段结构与必填约束"
-    DATE effective_date "生效日期"
-    TINYINT status "0-草稿 1-生效 2-停用"
-    VARCHAR remark "备注"
-    DATETIME created_at "创建时间"
-    DATETIME updated_at "更新时间"
-  }
-  mip_cert }o--|| mip_key_rotate_log : "cert_id → id · 轮换记录指向新证书"
-  mip_org }o--|| mip_dept : "org_code → org_code · 科室挂在机构下"
-```
-
-风险：主数据是「映射」不是「主档」，不能反向覆盖 HIS；证书只存证书，私钥不进库。
-
-## 多态列与外部断链
-
-`mip_audit_log.target` 是多态列，一个字段指向四类对象，不能画成一条线：
-
-| action | target 实际内容 | 指向 |
-| --- | --- | --- |
-| RESEND / RESEND_BLOCKED | 交易号，批量时为「批量重发 N 笔」 | `mip_gateway_log.trade_no`、`mip_resend_task.trade_no` |
-| DICT_CREATE / DICT_UPDATE / DICT_DELETE | `dictType/hisCode` | `mip_dict_cache(dict_type, his_code)` |
-| DICT_DOWNLOAD | `dict:<type>` | `mip_dict_sync_task` |
-| ALERT_RULE | 规则类型 | `mip_alert_rule.rule_type` |
-| RECON_EXPORT / RECON_CONFIRM | `recon:<日期>` | `mip_recon_confirm.bill_date` |
-| CERT_ROTATE | 证书序列号 | `mip_cert.serial_no` |
-
-指向库外的参照（不画线）：
-
-- `mip_gateway_log.trade_no` → HIS 结算台账 / 局端结算单号，跨库、跨机构
-- `mip_gateway_log.msg_type` → 交易码码表，不是表，字典在 `source/front/src/lib/msgTypes.js`
-- `mip_settle_order.his_settle_no` / `visit_no` / `patient_id` → HIS 收费域主键，只存不改
-- `mip_dict_cache.medi_code` → 医保局目录，生产期由 1301/1302/1305/1306 下载同步
-
-## 如何复核
+## 复核 SQL
 
 ```sql
--- 表数应为 25
-SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='mip_gateway';
+-- 今日会话
+SELECT sign_date, sign_type, success, sign_no, cost_ms, err_msg, created_at
+FROM mip_sign_log WHERE sign_date = CURDATE() ORDER BY id DESC;
 
--- 库内唯一一条有数据证据的关系，命中率
-SELECT COUNT(*) AS 审计行数,
-       SUM(username IN (SELECT username FROM mip_sys_user)) AS 命中,
-       COUNT(DISTINCT username) AS 账号数
-FROM mip_audit_log;
+-- 今日结算（应逐笔可对上 2207/2304 的流水）
+SELECT settle_no, trade_no, settle_type, total_amount, fund_pay, status, settle_time
+FROM mip_settle_order WHERE DATE(settle_time) = CURDATE() ORDER BY id DESC;
 
--- 对账闭环是否真的在转：有批次但无差异处理，说明只建表没跑流程
-SELECT b.bill_date, b.diff_count,
-       SUM(d.handle_status IN (0,1)) AS 未处理差异
-FROM mip_recon_batch b LEFT JOIN mip_recon_diff d ON d.batch_id = b.id
-GROUP BY b.bill_date ORDER BY b.bill_date DESC LIMIT 7;
+-- 单与明细是否一致
+SELECT o.settle_no, o.total_amount, SUM(d.amount) AS detail_sum
+FROM mip_settle_order o LEFT JOIN mip_settle_detail d ON d.order_id = o.id
+WHERE o.settle_no = ? GROUP BY o.id;
+
+-- 最近一次对账：我方 vs 局端
+SELECT begn_date, end_date, our_count, our_total, their_count, their_total, diff_count, status, err_msg
+FROM mip_recon_month ORDER BY begn_date DESC LIMIT 7;
+
+-- 未处理的差异
+SELECT settle_no, diff_type, our_total, their_total, diff_amount, our_status, their_status
+FROM mip_recon_diff WHERE handle_status = 0 ORDER BY created_at DESC;
+
+-- 对照率（只看有院内码的当前版本行）
+SELECT dict_type, COUNT(*) AS total, SUM(match_status = 1) AS matched,
+       ROUND(SUM(match_status = 1) * 100 / COUNT(*), 2) AS rate
+FROM mip_dict_cache WHERE his_code IS NOT NULL AND cur_flag = 1 GROUP BY dict_type;
+
+-- 待对照清单：结算撞见最多、却一直没补的码，按 seen_cnt 降序先处理
+SELECT his_code, his_name, medi_code, seen_cnt, last_seen_at, remark
+FROM mip_dict_cache WHERE source = 4 AND cur_flag = 1 ORDER BY seen_cnt DESC LIMIT 20;
+
+-- 某个院内码的对照历史（换码留痕）
+SELECT medi_code, medi_name, pay_class, self_ratio, eff_date, exp_date, cur_flag, source
+FROM mip_dict_cache WHERE his_code = ? ORDER BY id;
+
+-- 今日审核概览：审了多少次、多少有问题、多少还没处置
+SELECT COUNT(*) AS total, SUM(result = 1) AS vola,
+       ROUND(SUM(vola_amt), 2) AS vola_amt,
+       SUM(result = 1 AND handle_status = 0) AS pending
+FROM mip_precheck WHERE DATE(created_at) = CURDATE();
+
+-- 哪条规则最常触发（JSON_TABLE 展开 volainfo）
+SELECT jt.rule_name, COUNT(*) AS hit_cnt, COUNT(DISTINCT p.biz_no) AS case_cnt,
+       ROUND(SUM(IFNULL(jt.vola_amt, 0)), 2) AS vola_amt
+FROM mip_precheck p
+JOIN JSON_TABLE(p.volainfo, '$[*]' COLUMNS (
+    rule_name VARCHAR(64) PATH '$.rule_name',
+    vola_amt  DECIMAL(12,2) PATH '$.vola_amt'
+)) jt
+WHERE p.created_at >= ? AND p.result = 1
+GROUP BY jt.rule_name ORDER BY hit_cnt DESC;
+
+-- 某次就诊的审核轨迹：事前审了什么、结算前又审了什么、医生怎么处置的
+SELECT msg_type, stage, item_cnt, fee_total, vola_cnt, rule_codes,
+       handle_status, handle_opinion, created_at
+FROM mip_precheck WHERE biz_no = ? ORDER BY created_at;
 ```
 
-改表后同步三处：`docs/10-ER关系图/relationships.csv`、本文件、以及页面 `index.html` 里的 `DATA`（分域图、`edges`、`keycols` 三块）。

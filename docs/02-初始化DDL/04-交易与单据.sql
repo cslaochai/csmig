@@ -33,9 +33,11 @@ CREATE TABLE IF NOT EXISTS mip_idempotent (
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS mip_settle_order (
     id            BIGINT        NOT NULL COMMENT '主键ID',
-    settle_no     VARCHAR(64)   NOT NULL COMMENT '医保结算单号（局端返回的结算流水号）',
+    settle_no     VARCHAR(64)   NOT NULL COMMENT '医保结算单号（局端回执 receiptNo，对账与申诉的唯一凭证）',
+    settlement_no VARCHAR(64)   NULL COMMENT '医保结算清单号（4101 口径，未上传清单时为空）',
+    trade_no      VARCHAR(64)   NULL COMMENT 'HIS 交易流水号（2207/2304 上送值，2208/2305 按它找原单）',
     his_settle_no VARCHAR(64)   NULL COMMENT 'HIS 结算流水号（院内侧，用于回挂 HIS 账）',
-    org_code      VARCHAR(64)   NULL COMMENT '定点机构/院区编码（mip_org.org_code）',
+    org_code      VARCHAR(64)   NULL COMMENT '定点机构/院区编码（mig.head.medins-code）',
     visit_no      VARCHAR(64)   NULL COMMENT '就诊号（门诊挂号号/住院登记号）',
     patient_id    VARCHAR(64)   NULL COMMENT '患者主索引（HIS 患者ID）',
     patient_name  VARCHAR(64)   NULL COMMENT '患者姓名',
@@ -54,6 +56,7 @@ CREATE TABLE IF NOT EXISTS mip_settle_order (
     updated_at    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_settle_no (settle_no),
+    KEY idx_trade (trade_no),
     KEY idx_visit (visit_no),
     KEY idx_status_time (status, settle_time),
     KEY idx_req_log (req_log_id)
@@ -85,3 +88,12 @@ CREATE TABLE IF NOT EXISTS mip_settle_detail (
     KEY idx_settle (settle_no),
     KEY idx_item (item_type, medi_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='结算费用明细';
+
+-- ---------------------------------------------------------------------
+-- 存量库补列（仅当按旧版脚本建过 mip_settle_order 时执行一次）
+-- 现网该表 0 行，也可直接 DROP TABLE mip_settle_order 后重跑本脚本。
+-- ---------------------------------------------------------------------
+-- ALTER TABLE mip_settle_order
+--     ADD COLUMN settlement_no VARCHAR(64) NULL COMMENT '医保结算清单号' AFTER settle_no,
+--     ADD COLUMN trade_no      VARCHAR(64) NULL COMMENT 'HIS 交易流水号' AFTER settlement_no,
+--     ADD KEY idx_trade (trade_no);
