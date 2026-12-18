@@ -40,6 +40,14 @@ mig:
   upstream:
     connect-timeout-ms: 5000
     read-timeout-ms: 30000
+  # 上送自动重试：管理端不提供手工重发，重试只在通道内按报文类型执行
+  # 连接未建立 → 任何类型重试；读超时/5xx → 只重试查询类；资金类与写类不重放
+  retry:
+    enabled: ${MIG_RETRY_ENABLED:true}
+    # 含首次：3 = 首次 + 最多 2 次重试
+    max-attempts: 3
+    # 线性退避基数：第 n 次重试前等 n × backoff-ms
+    backoff-ms: 300
   # 国标报文头要素（由前置机持有并装配；HIS 只传业务要素，不碰头结构）
   head:
     # 定点医疗机构编码（与局端 jinb.medins.code 一致）

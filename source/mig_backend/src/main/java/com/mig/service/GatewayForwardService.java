@@ -27,6 +27,10 @@ import java.time.LocalDateTime;
  * <p>日志口径：{@code request_body}/{@code response_body} 一律落业务明文，供页面直接排障；
  * 若上送或回执本身是密文信封，原文另存 {@code request_raw}/{@code response_raw}，页面按需展开。
  * 历史上（旧版本）落过密文的记录仍原样保留，页面会标注「密文」。
+ *
+ * <p>重试口径：管理端不提供手工重发，重试在通道内按报文类型自动执行——
+ * 连接未建立（报文没出本机）任何类型都重试；读超时/5xx（结果未知）只重试无副作用的查询类，
+ * 资金类与写类不重放。确需重发时由 HIS 侧发起新请求，靠 (msg_type, trade_no) 幂等守卫兜住。
  */
 @Slf4j
 public class GatewayForwardService {
@@ -42,8 +46,9 @@ public class GatewayForwardService {
     private final GatewayLogMapper logMapper;
     private final IdempotentRecordMapper idempotentMapper;
     private final CryptoProperties cryptoProps;
+    private final GatewayConfig.RetryProps retryProps;
     private final com.mig.support.StandardHeaderAssembler headerAssembler;
-    /** 交易编号清单：局端路径与敏感标记都从这里取，不在代码里散着写 */
+    /** 交易编号清单：局端路径、查询方向与敏感标记都从这里取，不在代码里散着写 */
     private final com.mig.config.InsureInterfaceCatalog catalog;
     private final ObjectMapper objectMapper = new ObjectMapper();
     /** 前置→局端方向：局端公钥 + 本端签名私钥 */
@@ -54,16 +59,19 @@ public class GatewayForwardService {
     public GatewayForwardService(RestClient upstream, GatewayLogMapper logMapper,
                                  IdempotentRecordMapper idempotentMapper,
                                  GatewayConfig.UpstreamProps props, CryptoProperties cryptoProps,
+                                 GatewayConfig.RetryProps retryProps,
                                  com.mig.support.StandardHeaderAssembler headerAssembler,
                                  com.mig.config.InsureInterfaceCatalog catalog) {
         this.upstream = upstream;
         this.logMapper = logMapper;
         this.idempotentMapper = idempotentMapper;
         this.cryptoProps = cryptoProps;
+        this.retryProps = retryProps;
         this.headerAssembler = headerAssembler;
         this.catalog = catalog;
-        log.info("[前置机] 启动，上游平台：{}，局端段国密：{}",
-                props.getBaseUrl(), cryptoProps.isEnabled() ? "SM2签名+SM4加密（数字信封）" : "明文透传（开发期）");
+        log.info("[前置机] 启动，上游平台：{}，局端段国密：{}，上送自动重试：{}",
+                props.getBaseUrl(), cryptoProps.isEnabled() ? "SM2签名+SM4加密（数字信封）" : "明文透传（开发期）",
+                retryProps.isEnabled() ? ("最多 " + retryProps.getMaxAttempts() + " 次尝试") : "关闭");
         warnCertExpiry();
     }
 
@@ -118,24 +126,27 @@ public class GatewayForwardService {
         String bizReceipt = null;
         String errMsg = null;
         int success = 0;
+        // 实际尝试次数（含首次），由 postWithRetry 回填，失败时写进错误信息便于 HIS 排障
+        int[] attempts = {1};
+        boolean readOnly = isQueryType(msgType);
 
         try {
             if (cryptoProps.isEnabled() && !MSG_DAY_BILL.equals(msgType)) {
                 if (passthroughEnvelope) {
                     // 院内上送已是信封但本端解不开：直接透传，避免再包一层变成双层信封
                     log.warn("[前置机] 来文为密文信封且无法解封，按原样透传 msgType={}", msgType);
-                    upstreamRaw = postUtf8(upstreamPath(msgType), inbound);
+                    upstreamRaw = postWithRetry(msgType, upstreamPath(msgType), inbound, readOnly, attempts);
                     bizReceipt = unwrapOutbound(upstreamRaw);
                 } else {
                     // 局端段：加签加密上送（国标报文整体进安全信封），回执验签解密
                     String outbound = mssSide().buildEnvelope(standardRequest);
-                    upstreamRaw = postUtf8(upstreamPath(msgType), outbound);
+                    upstreamRaw = postWithRetry(msgType, upstreamPath(msgType), outbound, readOnly, attempts);
                     // 局端正常会回信封；校验失败/参数错误时回的是明文 JSON，这里按「是信封才解」处理
                     bizReceipt = unwrapOutbound(upstreamRaw);
                 }
             } else {
                 // 开发期明文透传 / dayBill GET 无业务体（对账走专线，生产加 TLS）
-                upstreamRaw = postUtf8(upstreamPath(msgType), outboundBody);
+                upstreamRaw = postWithRetry(msgType, upstreamPath(msgType), outboundBody, readOnly, attempts);
                 bizReceipt = upstreamRaw;
             }
             success = isSuccess(bizReceipt) ? 1 : 0;
@@ -144,7 +155,7 @@ public class GatewayForwardService {
             }
             return bizReceipt;
         } catch (RestClientException e) {
-            errMsg = "上游平台连接失败：" + e.getMessage();
+            errMsg = "上游平台连接失败：" + e.getMessage() + retryHint(attempts[0]);
             log.error("[前置机] 转发失败 msgType={} tradeNo={} err={}", msgType, tradeNo, e.getMessage());
             bizReceipt = plainError(errMsg);
             return bizReceipt;
@@ -172,16 +183,17 @@ public class GatewayForwardService {
         String response = null;
         int success = 0;
         String errMsg = null;
+        int[] attempts = {1};
         try {
-            response = getUtf8(uriBuilder -> uriBuilder.path("/gateway/dayBill")
-                    .queryParam("billDate", billDate).build());
+            response = withRetry(MSG_DAY_BILL, true, attempts, () -> getUtf8(uriBuilder -> uriBuilder.path("/gateway/dayBill")
+                    .queryParam("billDate", billDate).build()));
             success = isSuccess(response) ? 1 : 0;
             if (success == 0) {
                 errMsg = extractErrMsg(response);
             }
             return response;
         } catch (RestClientException e) {
-            errMsg = "上游平台连接失败：" + e.getMessage();
+            errMsg = "上游平台连接失败：" + e.getMessage() + retryHint(attempts[0]);
             log.error("[前置机] 日对账转发失败 billDate={} err={}", billDate, e.getMessage());
             return plainError(errMsg);
         } finally {
@@ -202,40 +214,93 @@ public class GatewayForwardService {
         return "/gateway/" + msgType;
     }
 
-    /** 失败回执：明文返回结构化 JSON，不封安全信封 */
+    // ---------- 上送自动重试（管理端无手工重发入口，重试只在这里做） ----------
+
+    private String postWithRetry(String msgType, String path, String body, boolean readOnly, int[] attemptBox) {
+        return withRetry(msgType, readOnly, attemptBox, () -> postUtf8(path, body));
+    }
+
     /**
-     * 手动重发：落库的 request_body 是已装配国标头的标准报文，先取回 data 业务体再走 forward
-     * （重新装配国标头、生成新 msgid），避免把标准头当业务体二次包头。
+     * 通道内重试：同一份报文（同一 msgid/信封）原样重发，避免局端把重试当新交易。
+     *
+     * <p>可重试口径：
+     * <ul>
+     *   <li>连接未建立（连接被拒/域名解析失败/不可达）：报文没出本机，任何类型重放都不会重复入账；</li>
+     *   <li>读超时、5xx（结果未知）：只重放无副作用的查询类；</li>
+     *   <li>资金类交易（结算/退费/撤销/冲正）一律不重放，结果未知交 HIS 结算台账核查后自行发起；</li>
+     *   <li>4xx 与业务失败（infcode≠0）不重试：报文或业务本身被拒，重发不会变通。</li>
+     * </ul>
+     *
+     * @param attemptBox 单元素数组，回填实际尝试次数（含首次），供失败时写进错误信息
      */
-    public String resendOf(GatewayLog row) {
-        return forward(row.getMsgType(), unwrapStandardBody(row.getRequestBody()));
+    private String withRetry(String msgType, boolean readOnly, int[] attemptBox,
+                            java.util.function.Supplier<String> call) {
+        int maxAttempts = retryProps.isEnabled() ? Math.max(1, retryProps.getMaxAttempts()) : 1;
+        boolean funds = catalog.sensitive(msgType);
+        for (int attempt = 1; ; attempt++) {
+            attemptBox[0] = attempt;
+            try {
+                return call.get();
+            } catch (RestClientException e) {
+                if (attempt >= maxAttempts || !retryable(e, readOnly, funds)) {
+                    throw e;
+                }
+                long waitMs = Math.max(0L, (long) retryProps.getBackoffMs() * attempt);
+                log.warn("[前置机] 上送失败（{}），{}ms 后自动重试 第 {}/{} 次 msgType={} err={}",
+                        notDelivered(e) ? "连接未建立" : "结果未知",
+                        waitMs, attempt + 1, maxAttempts, msgType, e.getMessage());
+                pause(waitMs);
+            }
+        }
     }
 
-    /** 回执是否业务成功（手动重发判定用） */
-    public boolean isBizSuccess(String response) {
-        return isSuccess(response);
+    private boolean retryable(RestClientException e, boolean readOnly, boolean funds) {
+        // 4xx：报文格式/权限本身有问题，重发也不会通
+        if (e instanceof org.springframework.web.client.HttpClientErrorException) {
+            return false;
+        }
+        // 报文没出本机，重放安全（含资金类）
+        if (notDelivered(e)) {
+            return true;
+        }
+        // 结果未知：只重放无副作用的查询类，资金类与写类交回 HIS 决定
+        return readOnly && !funds;
     }
 
-    /** 回执失败原因（手动重发展示用） */
-    public String failureReason(String response) {
-        String msg = extractErrMsg(response);
-        return msg == null || msg.isBlank() ? "医保平台未返回成功" : msg;
+    /** 是否「连接未建立」：请求根本没送达局端，可安全重放 */
+    private static boolean notDelivered(Throwable e) {
+        Throwable t = e;
+        while (t != null) {
+            if (t instanceof java.net.ConnectException
+                    || t instanceof java.net.NoRouteToHostException
+                    || t instanceof java.net.UnknownHostException) {
+                return true;
+            }
+            t = t.getCause();
+        }
+        return false;
     }
 
-    private String unwrapStandardBody(String requestBody) {
-        if (requestBody == null || requestBody.isBlank()) {
-            return requestBody;
+    private void pause(long waitMs) {
+        if (waitMs <= 0) {
+            return;
         }
         try {
-            JsonNode root = objectMapper.readTree(requestBody);
-            JsonNode data = root.path("data");
-            if (root.isObject() && root.has("infno") && data.isObject()) {
-                return data.toString();
-            }
-        } catch (Exception e) {
-            log.warn("[前置机] 重发取业务体失败，按原文重发：{}", e.getMessage());
+            Thread.sleep(waitMs);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
         }
-        return requestBody;
+    }
+
+    /** 失败信息后缀：让 HIS 知道前置机已经自动试过几次 */
+    private static String retryHint(int attempts) {
+        return attempts > 1 ? "（前置机已自动重试 " + (attempts - 1) + " 次）" : "";
+    }
+
+    /** 查询类交易（direction=query）：无副作用，超时后重放安全 */
+    private boolean isQueryType(String msgType) {
+        com.mig.config.InsureInterfaceCatalog.InterfaceDef def = catalog.find(msgType);
+        return def != null && "query".equals(def.getDirection());
     }
 
     /** 失败回执：明文返回结构化 JSON，不封安全信封 */

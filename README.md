@@ -68,7 +68,8 @@ his:
 
 ## 幂等防重与证书有效期校验
 
-- 幂等：`mip_idempotent` 已接线，按 `(msg_type, trade_no)` 唯一。成功过的交易重发时直接回放原回执、不再穿局端；处理中拒绝重复提交；失败允许重试（手工重发同样走这条）。
+- 幂等：`mip_idempotent` 已接线，按 `(msg_type, trade_no)` 唯一。成功过的交易重发时直接回放原回执、不再穿局端；处理中拒绝重复提交；失败允许重试（HIS 侧重发复用同一条键）。
+- 上送重试：**管理端不提供手工重发**，重试在通道内自动执行（`mig.retry.*`，默认最多 3 次尝试、线性退避 300ms）。连接未建立时任何报文都重试；读超时/5xx 只重试查询类（`direction: query`，含目录下载与日对账）；资金类交易（`sensitive: true`）与写类不重放，结果未知交 HIS 结算台账核查后自行发起。
 - 证书有效期：`buildEnvelope` 与验签均按证书 `notAfter` 用 `checkValidity()` 硬校验，过期直接拒绝（无开关）。到期前 90 天证书台账标 `EXPIRING`，启动日志打 WARN，告警摘要 `/admin/alerts/summary` 返回 `certAlerts`、告警页顶部提示信息科换证。
 - 吊销名单：`mig.crypto.revoked-serials`（逗号分隔十六进制序列号，手动维护，替代 CRL）；本端证书命中拒绝上送，对端证书命中拒绝验签。
 
@@ -77,7 +78,7 @@ his:
 - [x] 幂等键接线（`mip_idempotent`），挡住 HIS 重发穿到局端
 - [ ] 结算单与明细接线（`mip_settle_order`/`mip_settle_detail`）
 - [ ] 对账批次与差异闭环（`mip_recon_*`）
-- [ ] 补偿任务队列（`mip_resend_task`）与冲正记录（`mip_reversal`）——仿真不实现
+- [ ] 补偿任务队列（`mip_resend_task`）与冲正记录（`mip_reversal`）——仿真不实现；前置机不建补偿队列，重发由 HIS 侧发起
 - [ ] 目录下载修复（`his_code` 改可空）与交易码映射纠正
 - [ ] 告警扫描与通知
 - [ ] 请求日志保留策略（按月分区/归档）

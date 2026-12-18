@@ -106,8 +106,8 @@ const ACTION_NAMES = {
 const ACTION_EXPLAINS = {
   LOGIN: '账号登录管理后台，记录登录账号与来源 IP。',
   LOGOUT: '账号退出登录，会话结束。',
-  RESEND: '手动重发交易，原报文重新转发至医保局平台。',
-  RESEND_BLOCKED: '重发被拦截，报文未转发至医保局平台。',
+  RESEND: '历史记录：早期版本的手工重发（已下线，重试改由前置机通道内自动执行）。',
+  RESEND_BLOCKED: '历史记录：早期版本拦截的资金类重发（手工重发已下线）。',
   DICT_CREATE: '新增医保目录缓存记录（HIS 编码与医保编码对照）。',
   DICT_UPDATE: '修改医保目录缓存记录的名称或对照关系。',
   DICT_DELETE: '删除医保目录缓存记录。',

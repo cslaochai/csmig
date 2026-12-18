@@ -11,7 +11,6 @@ import com.mig.config.CryptoProperties;
 import com.mig.config.GatewayConfig;
 import com.mig.dto.AlertRuleUpsertDTO;
 import com.mig.dto.AuditPageQueryDTO;
-import com.mig.dto.BatchResendDTO;
 import com.mig.dto.DailySummaryQueryDTO;
 import com.mig.dto.DictDownloadQueryDTO;
 import com.mig.dto.DictPageQueryDTO;
@@ -32,7 +31,6 @@ import com.mig.service.GatewayForwardService;
 import com.mig.vo.AlertRuleVO;
 import com.mig.vo.AlertsSummaryVO;
 import com.mig.vo.AuditLogListVO;
-import com.mig.vo.BatchResendResultVO;
 import com.mig.vo.CryptoStatusVO;
 import com.mig.vo.CryptoCertVO;
 import com.mig.vo.DailySummaryVO;
@@ -42,7 +40,6 @@ import com.mig.vo.DictTypeStatVO;
 import com.mig.vo.GatewayLogListVO;
 import com.mig.vo.MsgTypeStatVO;
 import com.mig.vo.ReconSummaryVO;
-import com.mig.vo.ResendItemVO;
 import com.mig.vo.TodayStatsVO;
 import com.mig.vo.UpstreamConfigVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -67,8 +64,12 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 前置机管理后台接口：监控统计、流水查询、手动重发、配置查看、对账导出。
+ * 前置机管理后台接口：监控统计、流水查询、配置查看、对账导出。
  * （登录鉴权由 AuthInterceptor 统一拦截，本控制器接口均需登录后访问）
+ *
+ * <p>只读口径：管理端不提供任何手工重发/重试入口。转发失败的重试由
+ * {@link GatewayForwardService} 在通道内按报文类型自动执行；确需重发时由 HIS 侧发起新请求，
+ * 前置机按 (msg_type, trade_no) 幂等守卫处理，不会重复穿到局端。
  */
 @Slf4j
 @RestController
@@ -78,17 +79,6 @@ public class AdminController {
 
     private static final int RECENT_LIMIT = 10;
 
-    /**
-     * 资金类交易：正式结算 / 退费 / 撤销 / 冲正。结果未知时不能在前置机直接重发原报文——
-     * 须先在 HIS 结算台账查原单状态，已入账先走冲正/撤销，确认未入账才可重新结算。
-     *
-     * <p>哪些编号算资金类不在这里写死，读 insure-interface-catalog.yml 的 sensitive 标记，
-     * 改口径只改配置。
-     */
-    private static final String SENSITIVE_RESEND_MSG =
-            "资金类交易（结算/退费/撤销/冲正）不允许在前置机直接重发：请先在 HIS 结算台账核查原单状态，"
-            + "确认未入账后再重发；已入账须先冲正/撤销后重新结算";
-
     private final GatewayLogMapper logMapper;
     private final DictCacheMapper dictMapper;
     private final AuditLogMapper auditMapper;
@@ -97,8 +87,6 @@ public class AdminController {
     private final GatewayForwardService forwardService;
     private final GatewayConfig.UpstreamProps upstreamProps;
     private final CryptoProperties cryptoProperties;
-    /** 交易编号清单：敏感交易标记与接口名称都从这里取 */
-    private final com.mig.config.InsureInterfaceCatalog catalog;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     // ---------- ① 监控面板：今日统计 ----------
@@ -138,86 +126,6 @@ public class AdminController {
         }
         q.orderByDesc(GatewayLog::getId);
         return Result.success(pageOfVO(logMapper.selectPage(toPage(query), q), AdminController::toLogVO));
-    }
-
-    /** 是否为禁止前置机直接重发的资金类交易 */
-    private boolean isSensitiveResend(String msgType) {
-        return msgType != null && catalog.sensitive(msgType);
-    }
-
-    // ---------- ③ 手动重发（补偿超时/结果未知交易） ----------
-
-    @PostMapping("/logs/{id}/resend")
-    public Result<String> resend(@PathVariable Long id, HttpServletRequest request) {
-        GatewayLog row = logMapper.selectById(id);
-        if (row == null) {
-            return Result.error(404, "日志不存在");
-        }
-        if (isSensitiveResend(row.getMsgType())) {
-            auditService.record(request, "RESEND_BLOCKED", row.getTradeNo(),
-                    "拦截资金类重发 " + row.getMsgType() + "/" + row.getTradeNo());
-            return Result.error(409, SENSITIVE_RESEND_MSG);
-        }
-        log.info("[前置机手动重发] logId={} msgType={} tradeNo={}", id, row.getMsgType(), row.getTradeNo());
-        String response = forwardService.resendOf(row);
-        auditService.record(request, "RESEND", row.getTradeNo(),
-                "重发交易 " + row.getMsgType() + "/" + row.getTradeNo());
-        if (forwardService.isBizSuccess(response)) {
-            return Result.success("重发成功", response);
-        }
-        return Result.success("重发失败：" + forwardService.failureReason(response), response);
-    }
-
-    // ---------- ③b 批量重发（失败补偿多选） ----------
-
-    @PostMapping("/logs/batch-resend")
-    public Result<BatchResendResultVO> batchResend(@RequestBody @Valid BatchResendDTO dto, HttpServletRequest request) {
-        int ok = 0, fail = 0;
-        List<ResendItemVO> results = new ArrayList<>();
-        for (Long id : dto.getIds()) {
-            ResendItemVO item = new ResendItemVO();
-            item.setId(id);
-            GatewayLog row = logMapper.selectById(id);
-            if (row == null) {
-                item.setOk(false);
-                item.setMsg("日志不存在");
-                fail++;
-                results.add(item);
-                continue;
-            }
-            item.setMsgType(row.getMsgType());
-            item.setTradeNo(row.getTradeNo());
-            if (isSensitiveResend(row.getMsgType())) {
-                item.setOk(false);
-                item.setMsg(SENSITIVE_RESEND_MSG);
-                fail++;
-                results.add(item);
-                continue;
-            }
-            try {
-                String resp = forwardService.resendOf(row);
-                if (forwardService.isBizSuccess(resp)) {
-                    item.setOk(true);
-                    ok++;
-                } else {
-                    item.setOk(false);
-                    item.setMsg(forwardService.failureReason(resp));
-                    fail++;
-                }
-            } catch (RuntimeException e) {
-                item.setOk(false);
-                item.setMsg(e.getMessage());
-                fail++;
-            }
-            results.add(item);
-        }
-        auditService.record(request, "RESEND", "批量重发 " + dto.getIds().size() + " 笔",
-                "批量重发 " + ok + " 成功 / " + fail + " 失败");
-        BatchResendResultVO vo = new BatchResendResultVO();
-        vo.setOk(ok);
-        vo.setFail(fail);
-        vo.setResults(results);
-        return Result.success(vo);
     }
 
     // ---------- ④ 配置查看（动态配置后续可扩展） ----------

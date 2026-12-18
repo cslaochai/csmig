@@ -141,12 +141,5 @@ export function msgTypeName(t) {
   return name ? t + ' ' + name : t
 }
 
-// 资金类交易：正式结算 / 退费 / 撤销 / 冲正。结果未知时不能在前置机重发原报文，
-// 须回 HIS 结算台账查原单状态，已入账先走冲正/撤销，确认未入账才可重新结算。
-export const SENSITIVE_RESEND_TYPES = [
-  '2207', '2208', '2304', '2305', '2601', '4102'
-]
-
-export function isSensitiveResend(t) {
-  return SENSITIVE_RESEND_TYPES.includes(t)
-}
+// 前置机不提供手工重发：重试策略在后端按报文类型自动执行（见 GatewayForwardService），
+// 资金类交易（结算/退费/撤销/冲正）结果未知时不自动重放，由 HIS 结算台账核查后自行发起。

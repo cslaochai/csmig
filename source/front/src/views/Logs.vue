@@ -51,16 +51,9 @@
           </el-table-column>
           <el-table-column label="失败原因" min-width="240" prop="errMsg" show-overflow-tooltip/>
           <el-table-column label="时间" min-width="160" prop="createdAt"/>
-          <el-table-column label="操作" width="140" fixed="right">
+          <el-table-column label="操作" width="100" fixed="right">
             <template #default="{ row }">
               <el-button :icon="View" link type="primary" size="small" @click="openBody(row)">详情</el-button>
-              <template v-if="row.success === 0">
-                <el-tooltip v-if="isSensitiveResend(row.msgType)" content="资金类交易需回 HIS 结算台账核查，禁止前置机直接重发" placement="top">
-                  <span><el-button :icon="RefreshRight" link type="info" size="small" disabled>重发</el-button></span>
-                </el-tooltip>
-                <el-button v-else :icon="RefreshRight" link type="primary" size="small"
-                           :loading="resendingId === row.id" @click="resend(row)">重发</el-button>
-              </template>
             </template>
           </el-table-column>
         </el-table>
@@ -84,10 +77,9 @@
 
 <script setup>
 import { reactive, ref, onMounted } from 'vue'
-import { Refresh, RefreshRight, Search, View } from '@element-plus/icons-vue'
+import { Refresh, Search, View } from '@element-plus/icons-vue'
 import request from '@/api/request'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { MSG_TYPES, msgTypeName, isSensitiveResend } from '@/lib/msgTypes'
+import { MSG_TYPES, msgTypeName } from '@/lib/msgTypes'
 import { useTableMaxHeight } from '@/lib/useTableMaxHeight'
 import BodyDialog from '@/components/BodyDialog.vue'
 
@@ -99,26 +91,6 @@ const { tableHoldRef, footerRef, tableMaxHeight } = useTableMaxHeight()
 
 const bodyVisible = ref(false)
 const currentRow = ref({})
-const resendingId = ref(null)
-
-async function resend(row) {
-  try {
-    await ElMessageBox.confirm(`确认重发这笔失败交易（${row.tradeNo || '-'}）？`, '重发确认', { type: 'warning' })
-  } catch {
-    return
-  }
-  resendingId.value = row.id
-  try {
-    const res = await request.post(`/admin/logs/${row.id}/resend`)
-    const text = res.message || '重发成功'
-    ElMessage({ type: text.startsWith('重发失败') ? 'error' : 'success', message: text })
-    load(pagination.pageNum)
-  } catch (e) {
-    /* 错误已由拦截器统一提示 */
-  } finally {
-    resendingId.value = null
-  }
-}
 
 async function load(pageNum = 1) {
   loading.value = true
