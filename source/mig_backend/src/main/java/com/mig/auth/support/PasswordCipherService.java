@@ -11,19 +11,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.asn1.gm.GMNamedCurves;
 import org.bouncycastle.asn1.x9.X9ECParameters;
-import org.bouncycastle.crypto.AsymmetricCipherKeyPair;
 import org.bouncycastle.crypto.engines.SM2Engine;
-import org.bouncycastle.crypto.generators.ECKeyPairGenerator;
 import org.bouncycastle.crypto.params.ECDomainParameters;
-import org.bouncycastle.crypto.params.ECKeyGenerationParameters;
-import org.bouncycastle.crypto.params.ECPrivateKeyParameters;
-import org.bouncycastle.crypto.params.ECPublicKeyParameters;
 import org.bouncycastle.math.ec.ECPoint;
 import org.springframework.stereotype.Component;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 import java.util.regex.Pattern;
 
 /**
@@ -64,21 +58,6 @@ public class PasswordCipherService {
     private volatile String keyId;
 
     /**
-     * 现生成一对 SM2 密钥，返回「私钥十六进制 + 未压缩公钥点十六进制」。
-     * 只在环境里没配私钥的兜底场合用到，产出的密钥重启即失效。
-     */
-    private static String[] generateKeyPair() {
-        ECDomainParameters domain = sm2Domain();
-        ECKeyPairGenerator generator = new ECKeyPairGenerator();
-        generator.init(new ECKeyGenerationParameters(domain, new SecureRandom()));
-        AsymmetricCipherKeyPair pair = generator.generateKeyPair();
-        ECPrivateKeyParameters priv = (ECPrivateKeyParameters) pair.getPrivate();
-        ECPublicKeyParameters pub = (ECPublicKeyParameters) pair.getPublic();
-        String prvHex = leftPad64(priv.getD().toString(16));
-        return new String[]{prvHex, pointToHex(pub.getQ())};
-    }
-
-    /**
      * 由私钥推导公钥：Q = dG
      */
     private static String derivePublicKey(String privateKeyHex) {
@@ -115,22 +94,32 @@ public class PasswordCipherService {
     }
 
     /**
-     * 装配期定下本次会话用的密钥对：配了私钥就按它推导（或直接用配置的）公钥，没配则临时生成一对并告警。
+     * 启动期装配密钥对：私钥必须配置，缺失或格式非法直接拒绝启动。
+     *
+     * <p>以前私钥留空会临时生成一对，重启即换钥——前端缓存的公钥当场失效、多实例随机解不开，
+     * 而且只在运行期暴露。现在改为启动期失败。
      */
     @PostConstruct
     public void init() {
         String prv = passwordCryptoProperties.getPrivateKey();
         if (prv == null || prv.isBlank()) {
-            String[] pair = generateKeyPair();
-            this.privateKeyHex = pair[0];
-            this.publicKeyHex = pair[1];
-            log.warn("[登录加密] 未配置 mig.security.sm2.private-key，已临时生成一对 SM2 密钥（重启即失效）。"
-                    + "多实例部署必须显式配置同一对，否则会出现随机的登录失败。");
-        } else {
-            this.privateKeyHex = prv.toLowerCase();
-            String pub = passwordCryptoProperties.getPublicKey();
-            this.publicKeyHex = (pub == null || pub.isBlank() ? derivePublicKey(prv) : pub.toLowerCase());
+            throw new IllegalStateException("未配置 mig.security.sm2.private-key：登录口令 SM2 加密必须使用固定私钥，"
+                    + "禁止启动时临时生成（重启后前端缓存的公钥失效，多实例部署会随机登录失败）");
         }
+        String trimmed = prv.trim();
+        if (trimmed.length() != 64 || !HEX.matcher(trimmed).matches()) {
+            throw new IllegalStateException(
+                    "mig.security.sm2.private-key 必须是 64 位十六进制 SM2 私钥，当前长度=" + trimmed.length());
+        }
+        String derived = derivePublicKey(trimmed);
+        String pub = passwordCryptoProperties.getPublicKey();
+        String configuredPub = (pub == null || pub.isBlank()) ? null : pub.trim();
+        if (configuredPub != null && !configuredPub.toLowerCase().equals(derived)) {
+            throw new IllegalStateException("mig.security.sm2.public-key 与 private-key 不是同一对："
+                    + "前端会拿错公钥加密，登录密码必然解密失败");
+        }
+        this.privateKeyHex = trimmed.toLowerCase();
+        this.publicKeyHex = (configuredPub == null ? derived : configuredPub.toLowerCase());
         this.keyId = DigestUtil.sha256Hex(this.publicKeyHex).substring(0, 16);
         log.info("[登录加密] SM2 就绪，keyId={}，公钥={}...", keyId, publicKeyHex.substring(0, 16));
     }
